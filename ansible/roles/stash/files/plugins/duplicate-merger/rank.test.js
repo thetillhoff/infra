@@ -85,3 +85,16 @@ test('performers union keeps every id', () => {
   const k = { id: '1', performers: [{ id: '1' }] }, o = { id: '2', performers: [{ id: '2' }, { id: '1' }] };
   assert.deepEqual(unionIds([k, o], 'performers').sort(), ['1', '2']);
 });
+
+test('a file above 1080 loses to its shrunk copy', () => {
+  const old = file({ width: 3222, height: 1660, bit_rate: 60e6, size: 4e9, video_codec: 'h264' }), shrunk = file({ width: 1398, height: 720, bit_rate: 930000, size: 6e7 });
+  const r = run([old, shrunk]);
+  assert.equal(r.keeper.file.id, shrunk.id);
+  assert.equal(r.manual, null);
+  assert.ok(r.trail.includes('already shrunk'));
+});
+
+test('only files above 1080 still need a human', () => {
+  const r = run([file({ width: 3840, height: 2160 }), file({ width: 2560, height: 1440 })]);
+  assert.ok(r.manual);
+});

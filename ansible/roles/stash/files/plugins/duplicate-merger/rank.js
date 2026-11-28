@@ -43,6 +43,8 @@
   // Resolution rule: bigger wins, except a group that holds both an HD and an SD file
   // needs a human. `target` only picks which of the two is suggested.
   function byResolution(list, target) {
+    const fits = list.filter((c) => shortSide(c.file) <= HD + 15);
+    if (fits.length && fits.length < list.length) return { ...byResolution(fits, target), label: 'already shrunk' };
     const top = Math.max(...list.map((c) => shortSide(c.file)));
     if (top > HD + 15) return { survivors: list.filter((c) => shortSide(c.file) === top), manual: 'short side above 1080 - run video shrink first' };
     const classes = new Set(list.map((c) => resClass(shortSide(c.file))).filter(Boolean));
@@ -69,7 +71,7 @@
     for (const [name, fn] of RULES.slice(0, 2)) step(name, fn);
     if (list.length > 1) {
       const r = byResolution(list, target);
-      if (r.survivors.length < list.length) trail.push('higher resolution');
+      if (r.survivors.length < list.length) trail.push(r.label || 'higher resolution');
       list = r.survivors;
       manual = r.manual;
     }
