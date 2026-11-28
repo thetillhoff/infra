@@ -47,7 +47,7 @@ A scene is in the queue when all of these hold:
 - It has no performer and no studio.
 - It has no tag, or only the tag `bad-quality`.
 
-`K` and `F` set `organized` on. Without this mark a scene with only a rating would stay in the queue. Scenes that the user rated in the past are not exempt: they appear once.
+`K` and `F` set `organized` on. Without this mark a kept scene with no tags would stay in the queue. Scenes that the user rated in the past are not exempt: they appear once.
 
 The queue is sorted by `created_at`, oldest first. (Builder's call, see "Calls made".)
 
@@ -81,7 +81,7 @@ Hotkeys work when no text field has focus. In a field, letters type. `Esc` or `E
 | Key | Action |
 | --- | ------ |
 | `F` | Favorite: rating 5 stars, `organized` on, show the next scene |
-| `K` | Keep, normal: rating 3 stars unless the scene has 2 or 4 stars, `organized` on, show the next scene |
+| `K` | Keep, normal: `organized` on, rating unchanged, show the next scene |
 | `D` | Stage the scene for deletion, show the next scene |
 | `N` | Next without a decision |
 | `B` | Back to the previous scene, in its saved state |
@@ -106,8 +106,8 @@ Every action that writes (`F`, `K`, `D`, tag, performer, studio) first stores th
 
 - Queue: `findScenes` with a `scene_filter` for the rules above, sorted, paged.
 - Scene data: `findScenes` by id, with `paths { stream sprite vtt }`, files, tags, performers, studio, rating, `organized`.
-- Fields: `findTags`, `findPerformers`, `findStudios` with a text query. The user picks an existing item. The plugin creates no performer and no studio. It creates the tag `to-delete` if it is missing.
-- Writes: `sceneUpdate`, `tagCreate`, `sceneDestroy`.
+- Fields: `findTags`, `findPerformers`, `findStudios` with a text query. The user picks an existing item, or creates a new one from the typed text (`tagCreate`, `performerCreate`, `studioCreate`), as in the Edit tab of Stash.
+- Writes: `sceneUpdate`, `tagCreate`, `performerCreate`, `studioCreate`, `sceneDestroy`.
 
 ## Constraints
 
@@ -129,10 +129,10 @@ Each gets its own design. The order is open.
 These are my calls, not decisions of the user. Change any of them before the build.
 
 - The queue is sorted oldest first.
-- `D` stages only. It does not set 1 star. (The user did not say if 1 star is a marker.)
-- `K` keeps a rating of 2 to 4 stars and sets 3 stars in all other cases.
+- `K` sets no rating. It only turns `organized` on.
 - Tag, performer and studio edits write to Stash at once. They do not wait for a decision key.
-- The plugin picks only existing performers, studios and tags. Only `to-delete` is created.
+- The user can create tags, performers and studios from the field. The plugin creates the tag `to-delete` if it is missing.
+- `D` stages only. It does not set 1 star.
 - `sceneDestroy` deletes all files of the scene and its generated files.
 
 ## Left to the builder
