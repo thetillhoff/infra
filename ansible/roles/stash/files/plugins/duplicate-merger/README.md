@@ -23,7 +23,7 @@ Next to the bit rate, a label shows how it compares to the lean limit of the res
 
 ## Name and folder of the kept file
 
-When the files of a group differ in name or folder, both dialogs show two lists. "Name" can take the name of any other file, with the extension of the kept file. "Folder" can move the kept file into the folder of any other file. A line shows the final path. The move runs after the delete, so the name and the folder of a deleted file are free. Stash rejects a move onto a path that exists.
+When the files of a group differ in name or folder, both dialogs show two lists with all options below each other. The first option, the kept file as it is, is selected at the start. One click on another option selects it. "Name" can take the name of any other file, with the extension of the kept file. "Folder" can move the kept file into the folder of any other file. A line shows the final path. The move runs after the delete, so the name and the folder of a deleted file are free. Stash rejects a move onto a path that exists.
 
 ## Scenes that already hold several files
 
