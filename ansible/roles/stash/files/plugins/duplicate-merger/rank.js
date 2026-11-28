@@ -17,7 +17,9 @@
   const BANDS = [['very low', 1.5], ['low', 2.5], ['ok', 6], ['high', 12], ['very high', Infinity]];
   const bitrateRatio = (f) => (f.bit_rate || 0) / leanBps(f) / (CODEC_FACTOR[f.video_codec] || 1);
   const bitrateBand = (f) => (f.bit_rate && shortSide(f) ? BANDS.find(([, hi]) => bitrateRatio(f) < hi)[0] : null);
-  const bitrateOf = (f) => Math.min(f.bit_rate || 0, leanBps(f));
+  // More bits help only up to the bottom of the "ok" band, so the ranking and the rating agree.
+  const OK_FROM = BANDS[1][1];
+  const bitrateOf = (f) => (shortSide(f) ? Math.min(bitrateRatio(f), OK_FROM) : 0);
   const resClass = (s) => (s >= 1000 ? HD : s >= 600 ? SD : 0);
 
   function candidates(scenes) {
@@ -41,7 +43,7 @@
     ['longer duration', (l) => best(l, (c) => c.file.duration || 0, DUR_TOLERANCE)],
     ['has audio', (l) => best(l, (c) => (c.file.audio_codec ? 1 : 0))],
     ['higher frame rate (up to 30)', (l) => best(l, (c) => fpsOf(c.file), 0.5)],
-    ['higher bitrate (up to the lean limit)', (l) => best(l, (c) => bitrateOf(c.file), 0)],
+    ['higher bitrate (up to "ok")', (l) => best(l, (c) => bitrateOf(c.file), 0)],
     ['smaller file', (l) => best(l, (c) => -(c.file.size || 0))],
     ['older file', (l) => best(l, (c) => -new Date(c.file.mod_time || 0).getTime())],
     ['lower file id', (l) => best(l, (c) => -Number(c.file.id))],
