@@ -30,6 +30,15 @@ When the files of a group differ in name or folder, both dialogs show two lists.
 The native Merge leaves one scene with several files. A section below the native table lists these scenes, one block per scene, one row per file. The sprite image of the scene shows at the left, as in the native table.
 The buttons work as in the table above: `Keep (<reason>)` on the suggested file (same rules as below), plain `Keep this` on every file of a 720p and 1080p scene. A click opens a dialog. It makes the chosen file the primary file and runs `deleteFiles` on the others.
 
+### Are the files the same?
+
+Each file row shows its `phash` and its `oshash`. Stash makes the phash from a montage of frames, so the phash strings of the same video are equal or differ in a few digits.
+
+- Phash: the number in brackets is the distance to the nearest other file of the scene, in bits. The colours are those of the bit rate rating. Green: 0, same picture. Light blue: up to 4. Pale amber: up to 8. Amber: more. These steps are the accuracy levels of the native Duplicate Checker.
+- Oshash: green when another file of the scene has the same oshash. That is a byte-identical copy. Another oshash has no colour, because every changed byte changes it.
+
+A file without a phash shows "-" and has no colour.
+
 ### Split
 
 A scene can hold files that were merged by mistake. Tick one or more files in a block and press "Split". A dialog lists the files that move and the files that stay. "Split into a new scene" then does these steps:

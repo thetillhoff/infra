@@ -116,7 +116,38 @@
     return [...new Set(scenes.flatMap((s) => idsOf(s[field])))];
   }
 
-  const api = { pickKeeper, findConflicts, unionIds, targetSide, shortSide, leanBps, bitrateRatio, bitrateBand, BANDS };
+  // ---- how alike the files of one scene are ----------------------------------------------------
+  const fingerprint = (file, type) => (file.fingerprints || []).find((x) => x.type === type)?.value ?? null;
+
+  // Bits that differ between two hex phashes, or null when one is missing.
+  function phashDistance(a, b) {
+    if (!a || !b) return null;
+    let x = BigInt('0x' + a) ^ BigInt('0x' + b);
+    let n = 0;
+    for (; x; x >>= 1n) n += Number(x & 1n);
+    return n;
+  }
+
+  // Same steps as the accuracy levels of the native Duplicate Checker: exact 0, high 4, medium 8.
+  const PHASH_BANDS = [[0, 'same'], [4, 'close'], [8, 'similar'], [Infinity, 'differs']];
+
+  // Per file: the distance to the nearest other file of the scene, its band, and whether another
+  // file has the same oshash (a byte-identical copy). Nearest, so a file that matches one other file is fine.
+  function fileSimilarity(files) {
+    return files.map((f) => {
+      const others = files.filter((o) => o.id !== f.id);
+      const ds = others.map((o) => phashDistance(fingerprint(f, 'phash'), fingerprint(o, 'phash'))).filter((d) => d !== null);
+      const distance = ds.length ? Math.min(...ds) : null;
+      const oshash = fingerprint(f, 'oshash');
+      return {
+        id: f.id, phash: fingerprint(f, 'phash'), oshash, distance,
+        band: distance === null ? null : PHASH_BANDS.find(([max]) => distance <= max)[1],
+        sameOshash: !!oshash && others.some((o) => fingerprint(o, 'oshash') === oshash),
+      };
+    });
+  }
+
+  const api = { phashDistance, fileSimilarity, pickKeeper, findConflicts, unionIds, targetSide, shortSide, leanBps, bitrateRatio, bitrateBand, BANDS };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.DupRank = api;
 })(typeof window !== 'undefined' ? window : globalThis);
