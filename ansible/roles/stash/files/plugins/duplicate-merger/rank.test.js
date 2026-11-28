@@ -148,3 +148,30 @@ test('fileSimilarity marks files that share an oshash with another file', () => 
   const r = fileSimilarity([fpFile('1', null, 'aaa'), fpFile('2', null, 'aaa'), fpFile('3', null, 'bbb')]);
   assert.deepStrictEqual(r.map((x) => x.sameOshash), [true, true, false]);
 });
+
+// ---- files that are missing on disk ----
+test('a missing file never wins, even when it is longer and larger', () => {
+  const gone = file({ width: 1920, height: 1080, duration: 900, missing: true });
+  const here = file({});
+  const r = run([gone, here]);
+  assert.equal(r.keeper.file.id, here.id);
+  assert.ok(r.trail.includes('exists on disk'));
+  assert.equal(r.manual, null);
+});
+
+test('a missing file loses inside a scene with several files', () => {
+  const gone = file({ width: 1920, height: 1080, missing: true });
+  const here = file({});
+  const r = pickKeeper([{ id: '1', rating100: 0, files: [gone, here] }]);
+  assert.equal(r.keeper.file.id, here.id);
+});
+
+test('a group where every file is missing needs a human', () => {
+  const r = run([file({ missing: true }), file({ missing: true })]);
+  assert.match(r.manual, /exists on disk|no file/);
+});
+
+test('a file with no missing flag counts as present', () => {
+  const r = run([file({ width: 854, height: 480 }), file({})]);
+  assert.ok(!r.trail.includes('exists on disk'));
+});

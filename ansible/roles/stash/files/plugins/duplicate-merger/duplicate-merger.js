@@ -68,6 +68,31 @@
     return el('span', { className: `dm-fp${sim.sameOshash ? ' dm-band dm-band-ok' : ''}`, textContent: sim.oshash, title: sim.sameOshash ? 'Another file of this scene has the same oshash: a byte-identical copy' : 'No other file of this scene has this oshash' });
   }
 
+  // ---- files that are gone from the disk -------------------------------------------------------
+  // Stash does not say whether a file exists. A scene streams its primary file, and the stream answers
+  // 404 when that file is gone. Other files of a scene cannot be probed, so they count as present.
+  const probed = new Map(); // scene id -> 'ok' | 'missing' | 'unknown'
+  const PROBES = 6;
+  async function probeScene(scene) {
+    if (probed.has(scene.id)) return probed.get(scene.id);
+    let status = 'unknown'; // a network or server error is not proof that the file is gone
+    try {
+      const res = await fetch(scene.paths.stream, { headers: { Range: 'bytes=0-0' } });
+      res.body?.cancel();
+      status = res.status === 404 ? 'missing' : res.ok ? 'ok' : 'unknown';
+    } catch { /* stays unknown */ }
+    probed.set(scene.id, status);
+    if (status === 'missing' && scene.files[0]) scene.files[0].missing = true;
+    return status;
+  }
+  async function probeMany(scenes, onMissing = () => {}) {
+    const queue = scenes.filter((s) => s.paths?.stream && s.files.length);
+    await Promise.all(Array.from({ length: Math.min(PROBES, queue.length) }, async () => {
+      for (let scene; (scene = queue.shift());) if ((await probeScene(scene)) === 'missing') onMissing(scene);
+    }));
+  }
+  const missingPill = () => el('span', { className: 'dm-band dm-band-very-low', textContent: 'file missing', title: 'The stream of this file answers 404: Stash lists it, but it is not on the disk. It cannot be kept.' });
+
   // ---- read the groups from the page ----------------------------------------------------------
   function readGroups() {
     const groups = [];
@@ -145,6 +170,7 @@
     try {
       const groups = readGroups().filter((g) => g.rows.some((r) => !r.dataset.dm));
       await load(groups.flatMap((g) => g.ids));
+      await probeMany(groups.flatMap((g) => g.ids.map((id) => cache.get(id)).filter(Boolean)));
       for (const g of groups) {
         const scenes = g.ids.map((id) => cache.get(id)).filter(Boolean);
         if (scenes.length < 2 || scenes.some((s) => !s.files.length)) continue;
@@ -156,11 +182,13 @@
           if (!ops || ops.querySelector('[data-dm-keep]')) return;
           const files = cache.get(id)?.files || [];
           if (files[0] && tr.children[7]) tr.children[7].append(bandPill(files[0])); // the Bit Rate column
+          if (files[0]?.missing) tr.children[2]?.append(missingPill()); // the Details column
           const keepButton = (file) => {
             const isSuggested = !auto.manual && auto.keeper.file.id === file.id;
             const label = isSuggested ? `Keep (${auto.trail.join(', ') || 'suggested'})` : 'Keep this';
             const b = el('button', { className: `btn ${isSuggested ? 'btn-success' : 'btn-secondary'} edit-button dm-keep`, textContent: label, onclick: () => openModal(g, scenes, file.id) });
             b.dataset.dmKeep = file.id;
+            if (file.missing) { b.disabled = true; b.title = 'This file is not on the disk'; }
             return b;
           };
           ops.append(keepButton(files[0]));
@@ -354,7 +382,7 @@
       return el('tr', {},
         el('td', {}, box),
         i === 0 ? el('td', { rowSpan: scene.files.length }, scene.paths?.sprite ? el('img', { src: scene.paths.sprite, width: 100, loading: 'lazy', alt: '' }) : '') : '',
-        el('td', { className: 'text-left' }, el('p', {}, el('a', { href: `/scenes/${scene.id}`, textContent: f.basename })), el('p', { className: 'scene-path', textContent: f.path })),
+        el('td', { className: 'text-left' }, el('p', {}, el('a', { href: `/scenes/${scene.id}`, textContent: f.basename }), f.missing ? missingPill() : ''), el('p', { className: 'scene-path', textContent: f.path })),
         el('td', { textContent: fmtDur(f.duration) }),
         el('td', { textContent: fmtSize(f.size) }),
         el('td', { textContent: `${f.width}x${f.height}` }),
@@ -363,7 +391,7 @@
         el('td', { textContent: f.video_codec || '' }),
         el('td', {}, phashCell(sims[i])),
         el('td', {}, oshashCell(sims[i])),
-        el('td', {}, el('button', { className: `btn ${isSuggested ? 'btn-success' : 'btn-secondary'} edit-button dm-keep`, textContent: isSuggested ? `Keep (${auto.trail.join(', ') || 'suggested'})` : 'Keep this', onclick: () => openCleanupModal(scene, f.id) })));
+        el('td', {}, el('button', { className: `btn ${isSuggested ? 'btn-success' : 'btn-secondary'} edit-button dm-keep`, textContent: isSuggested ? `Keep (${auto.trail.join(', ') || 'suggested'})` : 'Keep this', disabled: !!f.missing, title: f.missing ? 'This file is not on the disk' : '', onclick: () => openCleanupModal(scene, f.id) })));
     });
     const th = (t) => el('th', { textContent: t });
     const block = el('div', { className: 'dm-scene' },
@@ -388,6 +416,7 @@
       if (root.querySelector('.dm-multi')) return;
       const head = scenes.length ? [el('h5', { textContent: `Scenes that hold several files (${scenes.length})` })] : [];
       root.append(el('div', { className: 'dm-multi' }, head, scenes.map(sceneBlock)));
+      probeMany(scenes, (scene) => document.querySelector(`[data-dm-scene="${scene.id}"]`)?.replaceWith(sceneBlock(scene)));
     } catch (e) {
       console.error('duplicate-merger', e);
     } finally {

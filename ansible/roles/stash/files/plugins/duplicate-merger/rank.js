@@ -36,6 +36,8 @@
   }
 
   const RULES = [
+    // `missing` is set by the page when the stream of the primary file answers 404; unknown counts as present.
+    ['exists on disk', (l) => best(l, (c) => (c.file.missing ? 0 : 1))],
     ['longer duration', (l) => best(l, (c) => c.file.duration || 0, DUR_TOLERANCE)],
     ['has audio', (l) => best(l, (c) => (c.file.audio_codec ? 1 : 0))],
     ['higher frame rate (up to 30)', (l) => best(l, (c) => fpsOf(c.file), 0.5)],
@@ -73,14 +75,15 @@
       if (next.length < list.length) trail.push(name);
       list = next;
     };
-    for (const [name, fn] of RULES.slice(0, 2)) step(name, fn);
+    for (const [name, fn] of RULES.slice(0, 3)) step(name, fn);
     if (list.length > 1) {
       const r = byResolution(list, target);
       if (r.survivors.length < list.length) trail.push(r.label || 'higher resolution');
       list = r.survivors;
       manual = r.manual;
     }
-    for (const [name, fn] of RULES.slice(2)) step(name, fn);
+    for (const [name, fn] of RULES.slice(3)) step(name, fn);
+    if (candidates(scenes).every((c) => c.file.missing)) manual = 'no file of this group exists on disk';
     const keeper = list[0];
     const losers = candidates(scenes).filter((c) => c.file.id !== keeper.file.id);
     return { keeper, losers, manual, trail, target };
