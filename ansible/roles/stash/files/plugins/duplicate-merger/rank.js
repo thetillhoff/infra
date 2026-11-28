@@ -12,6 +12,11 @@
   const shortSide = (f) => Math.min(f.width || 0, f.height || 0);
   const fpsOf = (f) => Math.min(f.frame_rate || 0, MAX_FPS);
   const leanBps = (f) => (LEAN_KBPS_720 * 1000 * shortSide(f) ** 2) / (SD * SD);
+  // The lean limit was measured on hevc, so other codecs count as hevc. h264 needs more bits for the same quality.
+  const CODEC_FACTOR = { h264: 1.4 };
+  const BANDS = [['very low', 1.5], ['low', 2.5], ['ok', 6], ['high', 12], ['very high', Infinity]];
+  const bitrateRatio = (f) => (f.bit_rate || 0) / leanBps(f) / (CODEC_FACTOR[f.video_codec] || 1);
+  const bitrateBand = (f) => (f.bit_rate && shortSide(f) ? BANDS.find(([, hi]) => bitrateRatio(f) < hi)[0] : null);
   const bitrateOf = (f) => Math.min(f.bit_rate || 0, leanBps(f));
   const resClass = (s) => (s >= 1000 ? HD : s >= 600 ? SD : 0);
 
@@ -111,7 +116,7 @@
     return [...new Set(scenes.flatMap((s) => idsOf(s[field])))];
   }
 
-  const api = { pickKeeper, findConflicts, unionIds, targetSide, shortSide, leanBps };
+  const api = { pickKeeper, findConflicts, unionIds, targetSide, shortSide, leanBps, bitrateRatio, bitrateBand, BANDS };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.DupRank = api;
 })(typeof window !== 'undefined' ? window : globalThis);

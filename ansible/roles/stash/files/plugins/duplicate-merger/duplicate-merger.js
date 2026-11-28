@@ -4,7 +4,7 @@
 (function () {
   'use strict';
 
-  const { pickKeeper, findConflicts } = window.DupRank;
+  const { pickKeeper, findConflicts, bitrateBand, bitrateRatio } = window.DupRank;
   const { Q, buildPlan, runPlan, runCleanup, moveInput } = window.DupPlan;
   const ROOT = '#scene-duplicate-checker';
   const cache = new Map(); // scene id -> scene
@@ -27,6 +27,12 @@
     .dm-multi { margin-top: 2rem; }
     .dm-scene { margin-bottom: 1.5rem; }
     .dm-files td, .dm-files th { text-align: left; vertical-align: top; }
+    .dm-band { margin-left: .5rem; padding: 0 .4rem; border: 1px solid currentColor; border-radius: 3px; font-size: .8em; white-space: nowrap; }
+    .dm-band-very-low { color: #f0ad4e; }
+    .dm-band-low { color: #f5d9a0; }
+    .dm-band-ok { color: #5cb85c; }
+    .dm-band-high { color: #8ec5f0; }
+    .dm-band-very-high { color: #4a9be8; }
     .dm-badge { display: block; font-size: .8em; opacity: .85; }
     .dm-badge.dm-manual { color: #f0ad4e; }
     .dm-overlay { position: fixed; inset: 0; background: rgba(0,0,0,.6); z-index: 2000; overflow: auto; }
@@ -38,6 +44,14 @@
     .dm-modal label { display: block; }
     .dm-modal select { background: #1b2a35; color: #fff; margin-left: .5rem; }
   ` }));
+
+  // Rating of the bitrate against the lean limit of the resolution and the codec. The text is
+  // always shown, so the colour is never the only signal.
+  function bandPill(f) {
+    const band = bitrateBand(f);
+    if (!band) return '';
+    return el('span', { className: `dm-band dm-band-${band.replace(' ', '-')}`, textContent: band, title: `Bitrate rating: ${bitrateRatio(f).toFixed(1)}x the lean limit of this resolution, after the codec factor` });
+  }
 
   // ---- read the groups from the page ----------------------------------------------------------
   function readGroups() {
@@ -116,6 +130,8 @@
           const suggested = !auto.manual && auto.keeper.scene.id === id;
           const ops = tr.querySelector('td:last-child');
           if (!ops || ops.querySelector('[data-dm-keep]')) return;
+          const file = cache.get(id)?.files[0];
+          if (file && tr.children[7]) tr.children[7].append(bandPill(file)); // the Bit Rate column
           const label = suggested ? `Keep (${auto.trail.join(', ') || 'suggested'})` : 'Keep this';
           ops.append(el('button', { className: `btn ${suggested ? 'btn-success' : 'btn-secondary'} edit-button dm-keep`, textContent: label, onclick: () => openModal(g, scenes, id) }));
           ops.lastElementChild.dataset.dmKeep = id;
@@ -250,7 +266,7 @@
         el('td', { textContent: fmtSize(f.size) }),
         el('td', { textContent: `${f.width}x${f.height}` }),
         el('td', { textContent: `${Math.round(f.frame_rate || 0)} fps` }),
-        el('td', { textContent: `${((f.bit_rate || 0) / 1e6).toFixed(2)} mbps` }),
+        el('td', {}, `${((f.bit_rate || 0) / 1e6).toFixed(2)} mbps`, bandPill(f)),
         el('td', { textContent: f.video_codec || '' }),
         el('td', {}, el('button', { className: `btn ${isSuggested ? 'btn-success' : 'btn-secondary'} edit-button dm-keep`, textContent: isSuggested ? `Keep (${auto.trail.join(', ') || 'suggested'})` : 'Keep this', onclick: () => openCleanupModal(scene, f.id) })));
     });
