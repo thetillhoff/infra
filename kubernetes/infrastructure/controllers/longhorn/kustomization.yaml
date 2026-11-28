@@ -8,6 +8,7 @@ resources:
 - backup-secret.yaml
 - recurringJob-daily.yaml
 - recurringJob-system-backup.yaml
+- recurringJob-snapshot-delete.yaml
 
 configMapGenerator:
 - name: longhorn-helm-values

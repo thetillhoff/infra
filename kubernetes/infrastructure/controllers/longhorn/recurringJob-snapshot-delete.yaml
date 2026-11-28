@@ -1,0 +1,16 @@
+# The `system-backup` job leaves one snapshot per volume per day and never deletes them.
+# Runs after `system-backup`, so no backup reads a snapshot that this job deletes.
+apiVersion: longhorn.io/v1beta2
+kind: RecurringJob
+metadata:
+  name: snapshot-delete
+spec:
+  name: snapshot-delete
+  task: snapshot-delete
+  cron: "40 7 * * *"
+  groups:
+    - default
+  retain: 2
+  concurrency: 1
+  labels: {}
+  parameters: {}
