@@ -30,7 +30,7 @@ Rules run in order. Each rule keeps the best files and the next rule decides bet
 
 1. The longer file (2 seconds tolerance, same as `video`).
 2. A file with audio.
-3. The higher short side. A group with both a 720p and a 1080p file needs a choice: no file is suggested, and each row has a plain "Keep this" button. A short side above 1080 also needs a choice.
+3. The higher short side. A group with both a 720p and a 1080p file needs a choice: no file is suggested, and each row has a plain "Keep this" button. A file with a short side above 1080 loses to a file at or under 1080 (the copy that `video shrink` made). If every file is above 1080, no file is suggested.
 4. The higher frame rate, counted up to 30 fps (same cap as `video shrink`).
 5. The higher bitrate, counted up to the lean limit of `video` (350 kb/s at 720p, scaled by pixel count).
 6. The smaller file.
