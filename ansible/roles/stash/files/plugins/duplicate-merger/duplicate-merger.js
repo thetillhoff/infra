@@ -161,6 +161,7 @@
         await runPlan(plan, gql, (m) => (log.textContent += m + '\n'), false);
         group.rows.forEach((tr) => (tr.dataset.dmDone = '1'));
         scenes.forEach((s) => cache.delete(s.id));
+        close();
       } catch (e) {
         log.textContent += `ERROR: ${e.message}\n`;
         run.disabled = false; // a failed run stopped before any delete, so it can be retried
@@ -193,6 +194,7 @@
         await runCleanup(scene, keepFileId, gql, (m) => (log.textContent += m + '\n'));
         cache.delete(scene.id);
         document.querySelector(`[data-dm-scene="${scene.id}"]`)?.remove();
+        overlay.remove();
       } catch (e) {
         log.textContent += `ERROR: ${e.message}\n`;
         run.disabled = false;
