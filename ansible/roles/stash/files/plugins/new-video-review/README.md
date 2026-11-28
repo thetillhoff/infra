@@ -1,0 +1,40 @@
+# New Video Review
+
+A Stash plugin. It adds the page `/review` and a "Review" link in the navbar. The user reviews new videos one by one, with the keyboard only. See [DESIGN.md](DESIGN.md) for the reasons behind it.
+
+## Queue
+
+A scene is in the queue when all of these are true:
+
+- `organized` is off.
+- It has no performer and no studio.
+- It has no tag, or only the tag `bad-quality`.
+
+The queue runs from the oldest scene to the newest. `F` and `K` turn `organized` on, so the scene leaves the queue.
+
+## Keys
+
+Press `?` on the page for the list of keys. A key does nothing while a text field has focus.
+
+## Delete
+
+`D` adds the tag `to-delete`. Nothing is deleted yet. `V` opens the review page, which lists the staged scenes. "Delete N scenes and their files" then runs `sceneDestroy` for each scene, with the file and the generated files. A scene that fails keeps its tag.
+
+## Undo
+
+`B` goes back one scene and restores its values from before the decision. A page reload clears this history. Staged deletions stay, because they are a tag.
+
+## Tests
+
+```sh
+cd ansible/roles/stash/files/plugins/new-video-review && node --test review.test.js
+```
+
+The page is checked with Playwright against a Stash container. Use the `playwright-bazzite` skill.
+
+## Deploy
+
+1. Pull `main` on `blackhole`.
+2. Run `make run`.
+3. Reload the plugins in Stash.
+4. Hard-refresh the browser.

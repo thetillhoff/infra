@@ -1,0 +1,8 @@
+name: New Video Review
+description: A page at /plugin/review to review new videos one by one with the keyboard.
+version: 0.1.0
+
+ui:
+  javascript:
+    - review.js
+    - new-video-review.js

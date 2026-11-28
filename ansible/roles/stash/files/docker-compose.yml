@@ -31,6 +31,7 @@ services:
       - /mnt/hot/stash/config:/root/.stash
       - ./plugins/video-reencoder:/root/.stash/plugins/video-reencoder:ro
       - ./plugins/duplicate-merger:/root/.stash/plugins/duplicate-merger:ro
+      - ./plugins/new-video-review:/root/.stash/plugins/new-video-review:ro
       ## Point this at your collection.
       # - ./data:/data
       - /mnt/cold/public/videos:/data
