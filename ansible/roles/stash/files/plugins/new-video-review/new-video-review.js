@@ -81,10 +81,12 @@
 
     function drawHeader() {
       const { index, total } = review.position();
+      const submit = el('button', { className: 'btn btn-secondary', textContent: 'Review & submit (V)', onclick: () => handlers.v?.() });
+      review.listStaged().then((l) => { submit.textContent = `Review & submit (${l.length} del.) (V)`; }).catch(() => {});
       header.replaceChildren(
         el('span', { className: 'nvr-count', textContent: review.current() ? `${index + 1} / ${total}` : `0 to review (${total} in the queue)` }),
         el('button', { className: 'btn btn-secondary', textContent: 'Back (B)', onclick: () => act(() => review.back().then(drawScene)) }),
-        el('button', { className: 'btn btn-secondary', textContent: `Review & submit (${review.stagedTotal()} del.) (V)`, onclick: () => handlers.v?.() }));
+        submit);
     }
 
     async function drawStrip(scene, strip) {
@@ -119,7 +121,7 @@
       notice.hidden = true;
       drawHeader();
       const s = review.current();
-      if (!s) { body.replaceChildren(el('p', { textContent: 'No scene left to review.' })); video = null; handlers.v?.(); return; }
+      if (!s) { body.replaceChildren(el('p', { textContent: 'No scene left to review.' })); video = null; showStaged().catch(showError); return; }
       video = el('video', { controls: true, preload: 'metadata' });
       video.src = streamUrl(s, video);
       const strip = el('div', { className: 'nvr-strip' });
@@ -193,6 +195,53 @@
       input.focus();
     }
 
+    // ---- review page and help ---------------------------------------------------------------
+    const KEYS = [
+      ['F', 'Favorite: 5 stars, organized, next'], ['K', 'Keep: organized, next'], ['D', 'Stage for deletion, next'],
+      ['N', 'Next, no decision'], ['B', 'Back, undo the last decision'], ['T / P / S', 'Tags, performers, studio'],
+      ['0 - 9', 'Seek to 0% - 90%'], ['J / Shift+J', 'Seek 10% forward / back'], ['Left / Right', 'Seek 5 s back / forward'],
+      ['R', 'Rewatch from the start'], ['Space', 'Play or pause'], ['V', 'Review page'], ['?', 'This help'],
+    ];
+    const fmtSize = (n) => (n >= 2 ** 30 ? `${(n / 2 ** 30).toFixed(2)} GiB` : n >= 2 ** 20 ? `${(n / 2 ** 20).toFixed(0)} MiB` : `${(n / 2 ** 10).toFixed(0)} KiB`);
+
+    function closeOverlay() { overlay?.node.remove(); overlay = null; }
+    function openOverlay(name, ...kids) {
+      closeOverlay();
+      const node = el('div', { className: 'nvr-overlay' }, el('div', { className: 'nvr-modal' }, kids));
+      page.append(node);
+      overlay = { name, node };
+    }
+
+    function showHelp() {
+      if (overlay?.name === 'help') { closeOverlay(); return; }
+      openOverlay('help', el('h4', { textContent: 'Keys' }),
+        el('table', {}, el('tbody', {}, KEYS.map(([k, d]) => el('tr', {}, el('th', { textContent: k }), el('td', { textContent: d }))))),
+        el('button', { className: 'btn btn-secondary mt-3', textContent: 'Close (Esc)', onclick: closeOverlay }));
+    }
+
+    async function showStaged() {
+      if (overlay?.name === 'staged' && review.current()) { closeOverlay(); return; }
+      const list = await review.listStaged();
+      const log = el('pre', {});
+      const run = el('button', { className: 'btn btn-danger', textContent: `Delete ${list.length} scenes and their files`, disabled: !list.length });
+      const rows = list.map((s) => {
+        const f = s.files[0] || {};
+        const row = el('tr', {}, el('td', { textContent: s.title || f.path?.split('/').pop() || s.id }), el('td', { textContent: f.path || '' }),
+          el('td', { textContent: fmtSize(f.size || 0) }), el('td', { textContent: fmtDur(f.duration) }),
+          el('td', {}, el('button', { className: 'btn btn-sm btn-secondary', textContent: 'Unstage', onclick: () => act(async () => { await review.unstage(s.id); row.remove(); drawHeader(); }) })));
+        return row;
+      });
+      run.onclick = () => act(async () => {
+        run.disabled = true;
+        const res = await review.destroyStaged((p) => { log.textContent += `${p.done} / ${p.total}: scene ${p.id} ${p.error ? 'FAILED: ' + p.error : 'deleted'}\n`; });
+        log.textContent += `Done: ${res.deleted.length} deleted, ${res.failed.length} failed.\n`;
+        drawHeader();
+      });
+      openOverlay('staged', el('h4', { textContent: 'Review & submit' }),
+        list.length ? el('table', { className: 'nvr-staged' }, el('thead', {}, el('tr', {}, ['Name', 'Path', 'Size', 'Duration', ''].map((h) => el('th', { textContent: h })))), el('tbody', {}, rows)) : el('p', { textContent: 'No scene is staged for deletion.' }),
+        el('div', { className: 'mt-3' }, run, ' ', el('button', { className: 'btn btn-secondary', textContent: 'Back to review (Esc)', onclick: closeOverlay })), log);
+    }
+
     // ---- keys ---------------------------------------------------------------------------------
     async function act(fn) {
       if (busy) return;
@@ -216,6 +265,8 @@
       J: () => seekBy(-0.1, true),
       ArrowLeft: () => seekBy(-SEEK_SECONDS),
       ArrowRight: () => seekBy(SEEK_SECONDS),
+      v: () => act(showStaged),
+      '?': showHelp,
     });
     for (let d = 0; d <= 9; d++) handlers[String(d)] = () => { if (video) video.currentTime = duration() * d / 10; };
 
@@ -228,6 +279,10 @@
     function onKey(e) {
       if (e.ctrlKey || e.metaKey || e.altKey) return;
       if (e.target.closest?.('input, textarea, select, [contenteditable]')) return;
+      if (overlay) { // only the page keys work on top of an overlay
+        if (e.key === 'Escape' || e.key.toLowerCase() === 'v' || e.key === '?') { e.preventDefault(); e.stopImmediatePropagation(); if (e.key === 'Escape') closeOverlay(); else handlers[e.key.toLowerCase()](); }
+        return;
+      }
       const h = handlers[e.key] ?? handlers[e.key.toLowerCase()];
       if (!h) return;
       e.preventDefault();

@@ -50,9 +50,8 @@
     let pos = 0;
     let scene = null; // the scene on screen
     let before = null; // snapshot taken before the first write on this scene
-    let staged = 0;
     let toDeleteId = null;
-    const visits = []; // previous scenes: { pos, before, kind }
+    const visits = []; // previous scenes: { pos, before }
     const cache = new Map();
 
     async function load(id) {
@@ -83,7 +82,7 @@
     async function start() {
       const filter = { per_page: -1, sort: 'created_at', direction: 'ASC' };
       ids = (await gql(Q.queue, { filter, scene_filter: QUEUE_FILTER(await tagId(BAD_QUALITY)) })).findScenes.scenes.map((s) => s.id);
-      visits.length = 0; staged = 0; cache.clear();
+      visits.length = 0; cache.clear();
       await goto(0);
       return ids.length;
     }
@@ -112,8 +111,8 @@
       return toDeleteId;
     }
 
-    async function advance(kind) {
-      const visit = { pos, before, kind };
+    async function advance() {
+      const visit = { pos, before };
       const next = await goto(pos + 1);
       visits.push(visit);
       return next;
@@ -126,13 +125,12 @@
       else if (kind === 'D') {
         const id = await deleteTagId();
         await write({ tag_ids: [...new Set([...scene.tags.map((t) => t.id), id])] });
-        staged++;
       }
-      return advance(kind);
+      return advance();
     }
 
     async function skip() {
-      return scene ? advance(null) : null;
+      return scene ? advance() : null;
     }
 
     async function back() {
@@ -141,7 +139,6 @@
       const id = ids[visit.pos];
       if (visit.before) await gql(Q.update, { input: { id, ...visit.before } });
       visits.pop();
-      if (visit.kind === 'D') staged--;
       cache.delete(id);
       pos = visit.pos; scene = await load(id); before = null;
       return scene;
@@ -191,7 +188,7 @@
 
     const upcoming = async (n) => (await Promise.all(ids.slice(pos + 1, pos + 1 + n).map(load))).filter(Boolean);
 
-    return { start, upcoming, listStaged, unstage, destroyStaged, current: () => scene, position: () => ({ index: pos, total: ids.length }), load, decide, skip, back, addItem, removeItem, stagedTotal: () => staged };
+    return { start, upcoming, listStaged, unstage, destroyStaged, current: () => scene, position: () => ({ index: pos, total: ids.length }), load, decide, skip, back, addItem, removeItem };
   }
 
   const api = { Q, QUEUE_FILTER, createReview, BAD_QUALITY, TO_DELETE };

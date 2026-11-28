@@ -106,7 +106,6 @@ test('D adds to-delete to the existing tag ids, keeps bad-quality, sets no organ
   const w = st.writes()[0];
   assert.deepStrictEqual(w.tag_ids, ['2', '100']);
   assert.ok(!('organized' in w) && !('rating100' in w));
-  assert.strictEqual(r.stagedTotal(), 1);
 });
 
 test('D creates the tag to-delete once', async () => {
@@ -131,11 +130,10 @@ test('B restores the stored previous values of the last decision and shows that 
   assert.deepStrictEqual(st.store.get('1').tags, [BQ]);
 });
 
-test('B after D removes to-delete again and lowers the staged count', async () => {
+test('B after D removes to-delete again', async () => {
   const st = three(); const r = createReview(st.gql); await r.start();
   await r.decide('D'); await r.back();
   assert.deepStrictEqual(st.store.get('1').tags, [BQ]);
-  assert.strictEqual(r.stagedTotal(), 0);
 });
 
 test('B on the first scene does nothing and writes nothing', async () => {
@@ -166,7 +164,6 @@ test('a failed write throws, keeps the current scene, and stores no undo record'
   await assert.rejects(() => r.decide('F'), /boom/);
   assert.strictEqual(r.current().id, '1');
   assert.strictEqual((await r.back()).id, '1');
-  assert.strictEqual(r.stagedTotal(), 0);
 });
 
 test('decide on the last scene returns null and current() is null', async () => {
