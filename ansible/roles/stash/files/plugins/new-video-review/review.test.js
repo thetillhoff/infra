@@ -247,3 +247,10 @@ test('onProgress is called once per scene with a rising done', async () => {
   await r.destroyStaged((p) => seen.push([p.done, p.total, p.id, p.error]));
   assert.deepStrictEqual(seen, [[1, 2, '1', 'disk busy'], [2, 2, '3', undefined]]);
 });
+
+test('upcoming returns the next scenes in queue order and stops at the end', async () => {
+  const r = createReview(three().gql); await r.start();
+  assert.deepStrictEqual((await r.upcoming(5)).map((x) => x.id), ['2', '3']);
+  await r.skip(); await r.skip();
+  assert.deepStrictEqual(await r.upcoming(2), []);
+});

@@ -189,7 +189,9 @@
       return result;
     }
 
-    return { start, listStaged, unstage, destroyStaged, current: () => scene, position: () => ({ index: pos, total: ids.length }), load, decide, skip, back, addItem, removeItem, stagedTotal: () => staged };
+    const upcoming = async (n) => (await Promise.all(ids.slice(pos + 1, pos + 1 + n).map(load))).filter(Boolean);
+
+    return { start, upcoming, listStaged, unstage, destroyStaged, current: () => scene, position: () => ({ index: pos, total: ids.length }), load, decide, skip, back, addItem, removeItem, stagedTotal: () => staged };
   }
 
   const api = { Q, QUEUE_FILTER, createReview, BAD_QUALITY, TO_DELETE };

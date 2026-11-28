@@ -1,0 +1,196 @@
+// The review page at /review. All decisions live in review.js; this file only draws and maps keys.
+(function () {
+  'use strict';
+
+  const { Q, createReview } = window.Review;
+  const PAGE_PATH = '/review';
+  const SEEK_SECONDS = 5;
+  const PRELOAD = 3;
+
+  const el = (tag, props = {}, ...kids) => {
+    const n = Object.assign(document.createElement(tag), props);
+    kids.flat().forEach((k) => n.append(k));
+    return n;
+  };
+
+  async function gql(query, variables) {
+    const res = await fetch('/graphql', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ query, variables }) });
+    const json = await res.json();
+    if (json.errors) throw new Error(json.errors.map((e) => e.message).join('; '));
+    return json.data;
+  }
+
+  document.head.append(el('style', { textContent: `
+    .nvr { max-width: 1100px; margin: 1rem auto; padding: 0 1rem; }
+    .nvr-head { display: flex; gap: 1rem; align-items: center; margin-bottom: .75rem; }
+    .nvr-head .nvr-count { font-weight: bold; margin-right: auto; }
+    .nvr video { width: 100%; max-height: 60vh; background: #000; }
+    .nvr-strip { display: flex; gap: 2px; margin: .5rem 0; overflow: hidden; }
+    .nvr-strip div { flex: 1 1 0; cursor: pointer; background-repeat: no-repeat; opacity: .85; }
+    .nvr-strip div:hover { opacity: 1; outline: 2px solid #fff; }
+    .nvr-facts { font-size: .9em; opacity: .85; margin-bottom: .75rem; word-break: break-all; }
+    .nvr-fields { display: grid; grid-template-columns: max-content 1fr; gap: .4rem 1rem; align-items: center; margin-bottom: .75rem; }
+    .nvr-chip { display: inline-block; padding: 0 .5rem; margin: 0 .3rem .2rem 0; border: 1px solid currentColor; border-radius: 3px; }
+    .nvr-chip button { background: none; border: 0; color: inherit; cursor: pointer; padding: 0 0 0 .3rem; }
+    .nvr-field-input { position: relative; display: inline-block; }
+    .nvr-field-input ul { position: absolute; z-index: 10; margin: 0; padding: 0; list-style: none; background: #30404d; border: 1px solid #5c7080; min-width: 100%; }
+    .nvr-field-input li { padding: .2rem .6rem; cursor: pointer; white-space: nowrap; }
+    .nvr-field-input li.nvr-sel { background: #137cbd; }
+    .nvr-bar { display: flex; gap: .5rem; flex-wrap: wrap; }
+    .nvr-notice { margin-top: .75rem; padding: .5rem .75rem; border: 1px solid #db3737; border-radius: 3px; color: #ff7373; }
+    .nvr-overlay { position: fixed; inset: 0; background: rgba(0,0,0,.7); z-index: 2000; overflow: auto; }
+    .nvr-modal { background: #30404d; color: #fff; max-width: 700px; margin: 6vh auto; padding: 1.5rem; border-radius: 6px; }
+    .nvr-modal td, .nvr-modal th { padding: .15rem .8rem .15rem 0; text-align: left; }
+    .nvr-staged td, .nvr-staged th { padding: .3rem .8rem .3rem 0; vertical-align: top; text-align: left; }
+  ` }));
+
+  const fmtDur = (s) => `${Math.floor((s || 0) / 60)}:${String(Math.round((s || 0) % 60)).padStart(2, '0')}`;
+  const stars = (r100) => (r100 ? '★'.repeat(Math.round(r100 / 20)) + '☆'.repeat(5 - Math.round(r100 / 20)) : 'not rated');
+
+  // Streams the file directly, except HEVC in a browser that cannot decode it.
+  function streamUrl(scene, video) {
+    const f = scene.files[0];
+    const hevc = /hevc|h265/i.test(f?.video_codec || '');
+    if (hevc && !video.canPlayType('video/mp4; codecs="hvc1.1.6.L93.B0"')) return scene.sceneStreams.find((s) => s.label === 'MP4')?.url || scene.paths.stream;
+    return scene.paths.stream;
+  }
+
+  // Cues of the sprite VTT: [{ start, x, y, w, h }]
+  function parseVtt(text) {
+    const cues = [];
+    const re = /(\d+):(\d+):(\d+\.\d+) --> .*\n.*#xywh=(\d+),(\d+),(\d+),(\d+)/g;
+    for (let m; (m = re.exec(text));) cues.push({ start: +m[1] * 3600 + +m[2] * 60 + +m[3], x: +m[4], y: +m[5], w: +m[6], h: +m[7] });
+    return cues;
+  }
+
+  function mount(root) {
+    const review = createReview(gql);
+    const page = el('div', { className: 'nvr' });
+    root.append(page);
+    let video = null;
+    let busy = false;
+    let overlay = null; // { close } while the help or review page is open
+    const handlers = {}; // key -> function, filled below
+
+    const notice = el('div', { className: 'nvr-notice', role: 'alert', hidden: true });
+    const showError = (e) => { notice.textContent = e.message || String(e); notice.hidden = false; };
+
+    // ---- scene view ---------------------------------------------------------------------------
+    const header = el('div', { className: 'nvr-head' });
+    const body = el('div');
+
+    function drawHeader() {
+      const { index, total } = review.position();
+      header.replaceChildren(
+        el('span', { className: 'nvr-count', textContent: review.current() ? `${index + 1} / ${total}` : `0 to review (${total} in the queue)` }),
+        el('button', { className: 'btn btn-secondary', textContent: 'Back (B)', onclick: () => act(() => review.back().then(drawScene)) }),
+        el('button', { className: 'btn btn-secondary', textContent: `Review & submit (${review.stagedTotal()} del.) (V)`, onclick: () => handlers.v?.() }));
+    }
+
+    async function drawStrip(scene, strip) {
+      try {
+        const cues = parseVtt(await (await fetch(scene.paths.vtt)).text());
+        const step = Math.max(1, Math.floor(cues.length / 14));
+        cues.filter((_, i) => i % step === 0).forEach((c) => strip.append(el('div', {
+          style: `background-image:url(${scene.paths.sprite});background-position:-${c.x}px -${c.y}px;aspect-ratio:${c.w}/${c.h}`,
+          onclick: () => { video.currentTime = c.start; },
+        })));
+      } catch { /* no sprite for this scene: the strip stays empty */ }
+    }
+
+    function chips(scene, field) {
+      const items = field === 'studio' ? (scene.studio ? [scene.studio] : []) : scene[field];
+      return items.map((i) => el('span', { className: 'nvr-chip' }, i.name,
+        field === 'studio' ? '' : el('button', { textContent: '×', title: `Remove ${i.name}`, onclick: () => act(() => review.removeItem(field, i.id).then(drawFields)) })));
+    }
+
+    const fields = el('div', { className: 'nvr-fields' });
+    function drawFields() {
+      const s = review.current();
+      if (!s) return;
+      fields.replaceChildren(
+        el('span', { textContent: 'Tags (T)' }), el('div', { className: 'nvr-f-tags' }, chips(s, 'tags')),
+        el('span', { textContent: 'Performers (P)' }), el('div', { className: 'nvr-f-performers' }, chips(s, 'performers')),
+        el('span', { textContent: 'Studio (S)' }), el('div', { className: 'nvr-f-studio' }, chips(s, 'studio')),
+        el('span', { textContent: 'Rating' }), el('div', { textContent: stars(s.rating100) }));
+    }
+
+    function drawScene() {
+      notice.hidden = true;
+      drawHeader();
+      const s = review.current();
+      if (!s) { body.replaceChildren(el('p', { textContent: 'No scene left to review.' })); video = null; handlers.v?.(); return; }
+      video = el('video', { controls: true, preload: 'metadata' });
+      video.src = streamUrl(s, video);
+      const strip = el('div', { className: 'nvr-strip' });
+      const f = s.files[0] || {};
+      body.replaceChildren(video, strip,
+        el('div', { className: 'nvr-facts' }, `${f.basename || ''} | ${f.path || ''} | ${fmtDur(f.duration)} | ${f.width}x${f.height} | ${((f.bit_rate || 0) / 1e6).toFixed(2)} Mbps`),
+        fields);
+      drawFields();
+      drawStrip(s, strip);
+      review.upcoming(PRELOAD).then((next) => next.forEach((n) => { new Image().src = n.paths.sprite; })).catch(() => {});
+    }
+
+    const bar = el('div', { className: 'nvr-bar' },
+      el('button', { className: 'btn btn-success', textContent: 'Favorite (F)', onclick: () => handlers.f() }),
+      el('button', { className: 'btn btn-primary', textContent: 'Keep (K)', onclick: () => handlers.k() }),
+      el('button', { className: 'btn btn-danger', textContent: 'Delete (D)', onclick: () => handlers.d() }),
+      el('button', { className: 'btn btn-secondary', textContent: 'Next (N)', onclick: () => handlers.n() }),
+      el('button', { className: 'btn btn-secondary', textContent: 'Help (?)', onclick: () => handlers['?']?.() }));
+
+    page.append(header, body, bar, notice);
+
+    // ---- keys ---------------------------------------------------------------------------------
+    async function act(fn) {
+      if (busy) return;
+      busy = true;
+      try { await fn(); } catch (e) { showError(e); } finally { busy = false; }
+    }
+
+    const decide = (kind) => () => act(async () => { await review.decide(kind); drawScene(); });
+    Object.assign(handlers, {
+      f: decide('F'),
+      k: decide('K'),
+      d: decide('D'),
+      n: () => act(async () => { await review.skip(); drawScene(); }),
+      b: () => act(async () => { await review.back(); drawScene(); }),
+      r: () => { if (video) { video.currentTime = 0; video.play(); } },
+      ' ': () => { if (video) (video.paused ? video.play() : video.pause()); },
+      j: () => seekBy(0.1, true),
+      J: () => seekBy(-0.1, true),
+      ArrowLeft: () => seekBy(-SEEK_SECONDS),
+      ArrowRight: () => seekBy(SEEK_SECONDS),
+    });
+    for (let d = 0; d <= 9; d++) handlers[String(d)] = () => { if (video) video.currentTime = duration() * d / 10; };
+
+    const duration = () => (Number.isFinite(video.duration) ? video.duration : review.current()?.files[0]?.duration || 0);
+    function seekBy(amount, fraction) {
+      if (!video) return;
+      video.currentTime = Math.min(Math.max(0, video.currentTime + (fraction ? amount * duration() : amount)), duration());
+    }
+
+    function onKey(e) {
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      if (e.target.closest?.('input, textarea, select, [contenteditable]')) return;
+      const h = handlers[e.key] ?? handlers[e.key.toLowerCase()];
+      if (!h) return;
+      e.preventDefault();
+      e.stopImmediatePropagation(); // Stash binds its own hotkeys (Mousetrap) on the document
+      h();
+    }
+    window.addEventListener('keydown', onKey, true);
+
+    act(async () => { await review.start(); drawScene(); });
+
+    return () => { window.removeEventListener('keydown', onKey, true); page.remove(); };
+  }
+
+  let dispose = null;
+  const setRef = (node) => {
+    if (node) dispose = mount(node);
+    else { dispose?.(); dispose = null; }
+  };
+  const Page = () => window.PluginApi.React.createElement('div', { ref: setRef });
+  window.PluginApi.register.route(PAGE_PATH, Page);
+})();

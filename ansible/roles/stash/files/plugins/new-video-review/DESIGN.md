@@ -53,7 +53,7 @@ The queue is sorted by `created_at`, oldest first. (Builder's call, see "Calls m
 
 ## The page
 
-Route `/plugin/review`, registered with `PluginApi.register.route`. The page is plain DOM code, mounted from a minimal React wrapper.
+Route `/review` (the server reserves `/plugin/*` for plugin assets and answers 404 on a direct load), registered with `PluginApi.register.route`. The page is plain DOM code, mounted from a minimal React wrapper.
 
 ```text
 +--------------------------------------------------+
