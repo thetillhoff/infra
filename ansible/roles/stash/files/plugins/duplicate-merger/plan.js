@@ -10,6 +10,7 @@
     galleries { id }
     groups { group { id } scene_index }
     stash_ids { endpoint stash_id }
+    paths { sprite }
     files { id path basename width height duration frame_rate bit_rate size audio_codec video_codec mod_time }`;
 
   const Q = {
@@ -21,6 +22,8 @@
     jobs: `query { jobQueue { id status progress } }`,
     deleteFiles: `mutation ($ids: [ID!]!) { deleteFiles(ids: $ids) }`,
     move: `mutation ($input: MoveFilesInput!) { moveFiles(input: $input) }`,
+    create: `mutation ($input: SceneCreateInput!) { sceneCreate(input: $input) { id } }`,
+    assign: `mutation ($input: AssignSceneFileInput!) { sceneAssignFile(input: $input) }`,
   };
 
   const uniq = (xs) => [...new Set(xs)];
@@ -133,7 +136,37 @@
     log('done');
   }
 
-  const api = { Q, buildPlan, runPlan, runCleanup, moveInput };
+  // Moves files that were merged by mistake into a new scene. Stash cannot move the primary file of a
+  // scene and cannot create an empty scene, so another file becomes primary first and the new scene
+  // starts with the first chosen file. It has no metadata: the old values cannot be told apart per file.
+  async function runSplit(scene, fileIds, gql, log) {
+    if (!fileIds.length) throw new Error('Choose at least one file to split off');
+    if (fileIds.length >= scene.files.length) throw new Error('The scene must keep at least one file');
+    const primary = scene.files[0].id;
+    if (fileIds.includes(primary)) {
+      const stay = scene.files.find((f) => !fileIds.includes(f.id)).id;
+      log(`run primary file ${stay}`);
+      await gql(Q.update, { input: { id: scene.id, primary_file_id: stay } });
+    }
+    log(`run sceneCreate with file ${fileIds[0]}`);
+    const id = (await gql(Q.create, { input: { file_ids: [fileIds[0]] } })).sceneCreate.id;
+    const moved = [fileIds[0]];
+    for (const fileId of fileIds.slice(1)) {
+      log(`run sceneAssignFile file ${fileId} -> scene ${id}`);
+      try {
+        await gql(Q.assign, { input: { scene_id: id, file_id: fileId } });
+        moved.push(fileId);
+      } catch (e) {
+        e.partial = true;
+        e.message = `split is half done, scene ${id} holds the files ${moved.join(', ')}: ${e.message}`;
+        throw e;
+      }
+    }
+    log('done');
+    return id;
+  }
+
+  const api = { Q, buildPlan, runPlan, runCleanup, runSplit, moveInput };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.DupPlan = api;
 })(typeof window !== 'undefined' ? window : globalThis);
