@@ -141,6 +141,58 @@
 
     page.append(header, body, bar, notice);
 
+    // ---- fields (T, P, S) ---------------------------------------------------------------------
+    const FIND = { tags: 'findTags', performers: 'findPerformers', studio: 'findStudios' };
+
+    function openField(kind) {
+      const host = fields.querySelector('.nvr-f-' + kind);
+      if (!review.current() || !host) return;
+      const open = host.querySelector('input');
+      if (open) { open.focus(); return; }
+      const input = el('input', { type: 'text', className: 'form-control form-control-sm', placeholder: 'Type to search, Enter to pick or create' });
+      const list = el('ul');
+      let items = [];
+      let sel = -1;
+      let text = '';
+      const exact = () => items.find((i) => i.name.toLowerCase() === text.toLowerCase());
+      const createRow = () => (text && !exact() ? 1 : 0);
+      const close = () => { wrap.remove(); };
+      const pick = (item) => { close(); act(() => review.addItem(kind, item).then(drawFields)); };
+
+      function drawList() {
+        list.replaceChildren(
+          ...items.map((it, i) => el('li', { className: i === sel ? 'nvr-sel' : '', textContent: it.name, onmousedown: (e) => { e.preventDefault(); pick({ id: it.id }); } })),
+          ...(createRow() ? [el('li', { className: sel === items.length ? 'nvr-sel' : '', textContent: `Create "${text}"`, onmousedown: (e) => { e.preventDefault(); pick({ create: text }); } })] : []));
+      }
+
+      async function search() {
+        const q = input.value.trim();
+        try {
+          const found = q ? Object.values(Object.values(await gql(Q[FIND[kind]], { q }))[0])[0] : [];
+          if (q !== input.value.trim()) return; // a newer keystroke owns the list
+          text = q; items = found; sel = -1; drawList();
+        } catch (e) { showError(e); }
+      }
+      let timer;
+      input.oninput = () => { clearTimeout(timer); timer = setTimeout(search, 150); };
+      input.onkeydown = async (e) => {
+        const rows = items.length + createRow();
+        if (e.key === 'Escape') { e.preventDefault(); close(); }
+        else if (e.key === 'ArrowDown') { e.preventDefault(); sel = Math.min(rows - 1, sel + 1); drawList(); }
+        else if (e.key === 'ArrowUp') { e.preventDefault(); sel = Math.max(-1, sel - 1); drawList(); }
+        else if (e.key === 'Enter') {
+          e.preventDefault();
+          clearTimeout(timer);
+          if (input.value.trim() !== text) await search(); // Enter came before the debounced search
+          if (sel >= 0 && sel < items.length) pick({ id: items[sel].id });
+          else if (text && input.value.trim() === text) pick(exact() ? { id: exact().id } : { create: text });
+        }
+      };
+      const wrap = el('span', { className: 'nvr-field-input' }, input, list);
+      host.append(wrap);
+      input.focus();
+    }
+
     // ---- keys ---------------------------------------------------------------------------------
     async function act(fn) {
       if (busy) return;
@@ -150,6 +202,9 @@
 
     const decide = (kind) => () => act(async () => { await review.decide(kind); drawScene(); });
     Object.assign(handlers, {
+      t: () => openField('tags'),
+      p: () => openField('performers'),
+      s: () => openField('studio'),
       f: decide('F'),
       k: decide('K'),
       d: decide('D'),
