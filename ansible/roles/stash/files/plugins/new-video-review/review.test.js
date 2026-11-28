@@ -32,3 +32,171 @@ test('start with an empty queue returns 0', async () => {
   assert.strictEqual(await createReview(gql).start(), 0);
 });
 
+
+// In-memory Stash: enough of the API for the review logic. Calls are recorded by Q name.
+function fakeStash({ scenes, tags = [], performers = [], studios = [], failUpdate = false } = {}) {
+  const db = { tags: [...tags], performers: [...performers], studios: [...studios] };
+  const store = new Map(scenes.map((s) => [s.id, JSON.parse(JSON.stringify(s))]));
+  const calls = [];
+  let nextId = 100;
+  const byIds = (list, ids) => ids.map((id) => list.find((x) => x.id === id));
+  const find = (list, key) => (v) => ({ [key]: { [key]: list.filter((x) => x.name.toLowerCase().includes(v.q.toLowerCase())) } });
+  const create = (list, key) => (v) => { const x = { id: String(nextId++), name: v.input.name }; list.push(x); return { [key]: x }; };
+  const handlers = {
+    queue: () => ({ findScenes: { scenes: [...store.keys()].map((id) => ({ id })) } }),
+    scene: (v) => ({ findScene: store.get(v.id) ?? null }),
+    findTags: (v) => ({ findTags: { tags: db.tags.filter((x) => x.name.toLowerCase().includes(v.q.toLowerCase())) } }),
+    findPerformers: (v) => ({ findPerformers: { performers: db.performers.filter((x) => x.name.toLowerCase().includes(v.q.toLowerCase())) } }),
+    findStudios: (v) => ({ findStudios: { studios: db.studios.filter((x) => x.name.toLowerCase().includes(v.q.toLowerCase())) } }),
+    tagCreate: create(db.tags, 'tagCreate'),
+    performerCreate: create(db.performers, 'performerCreate'),
+    studioCreate: create(db.studios, 'studioCreate'),
+    update: (v) => {
+      if (failUpdate) throw new Error('boom');
+      const s = store.get(v.input.id);
+      const i = v.input;
+      if ('rating100' in i) s.rating100 = i.rating100;
+      if ('organized' in i) s.organized = i.organized;
+      if ('tag_ids' in i) s.tags = byIds(db.tags, i.tag_ids);
+      if ('performer_ids' in i) s.performers = byIds(db.performers, i.performer_ids);
+      if ('studio_id' in i) s.studio = i.studio_id ? db.studios.find((x) => x.id === i.studio_id) : null;
+      return { sceneUpdate: JSON.parse(JSON.stringify(s)) };
+    },
+  };
+  const gql = async (q, v) => {
+    const name = nameOf(q);
+    calls.push([name, v]);
+    return handlers[name](v);
+  };
+  return { gql, calls, store, db, writes: () => calls.filter(([n]) => n === 'update').map(([, v]) => v.input) };
+}
+
+const scene = (id, o = {}) => ({ id, title: '', rating100: null, organized: false, files: [], tags: [], performers: [], studio: null, paths: { sprite: '', stream: '', vtt: '' }, sceneStreams: [], ...o });
+const BQ = { id: '2', name: 'bad-quality' };
+const three = (extra) => fakeStash({ scenes: [scene('1', { tags: [BQ] }), scene('2'), scene('3')], tags: [BQ], ...extra });
+
+test('start shows the first scene', async () => {
+  const r = createReview(three().gql);
+  assert.strictEqual(await r.start(), 3);
+  assert.strictEqual(r.current().id, '1');
+  assert.deepStrictEqual(r.position(), { index: 0, total: 3 });
+});
+
+test('F writes rating100 100 and organized true, then shows the next scene', async () => {
+  const st = three(); const r = createReview(st.gql); await r.start();
+  assert.strictEqual((await r.decide('F')).id, '2');
+  assert.deepStrictEqual(st.writes(), [{ id: '1', rating100: 100, organized: true }]);
+});
+
+test('K writes organized true and no rating100 key', async () => {
+  const st = three(); const r = createReview(st.gql); await r.start();
+  await r.decide('K');
+  assert.deepStrictEqual(st.writes(), [{ id: '1', organized: true }]);
+});
+
+test('D adds to-delete to the existing tag ids, keeps bad-quality, sets no organized and no rating100', async () => {
+  const st = three(); const r = createReview(st.gql); await r.start();
+  await r.decide('D');
+  const w = st.writes()[0];
+  assert.deepStrictEqual(w.tag_ids, ['2', '100']);
+  assert.ok(!('organized' in w) && !('rating100' in w));
+  assert.strictEqual(r.stagedTotal(), 1);
+});
+
+test('D creates the tag to-delete once', async () => {
+  const st = three(); const r = createReview(st.gql); await r.start();
+  await r.decide('D'); await r.decide('D');
+  assert.strictEqual(st.calls.filter(([n]) => n === 'tagCreate').length, 1);
+});
+
+test('N writes nothing and moves on', async () => {
+  const st = three(); const r = createReview(st.gql); await r.start();
+  assert.strictEqual((await r.skip()).id, '2');
+  assert.strictEqual(st.writes().length, 0);
+});
+
+test('B restores the stored previous values of the last decision and shows that scene again', async () => {
+  const st = three(); const r = createReview(st.gql); await r.start();
+  await r.decide('F');
+  const back = await r.back();
+  assert.strictEqual(back.id, '1');
+  assert.deepStrictEqual(st.store.get('1').rating100, null);
+  assert.strictEqual(st.store.get('1').organized, false);
+  assert.deepStrictEqual(st.store.get('1').tags, [BQ]);
+});
+
+test('B after D removes to-delete again and lowers the staged count', async () => {
+  const st = three(); const r = createReview(st.gql); await r.start();
+  await r.decide('D'); await r.back();
+  assert.deepStrictEqual(st.store.get('1').tags, [BQ]);
+  assert.strictEqual(r.stagedTotal(), 0);
+});
+
+test('B on the first scene does nothing and writes nothing', async () => {
+  const st = three(); const r = createReview(st.gql); await r.start();
+  assert.strictEqual((await r.back()).id, '1');
+  assert.strictEqual(st.writes().length, 0);
+});
+
+test('B after N goes back without a write', async () => {
+  const st = three(); const r = createReview(st.gql); await r.start();
+  await r.skip();
+  assert.strictEqual((await r.back()).id, '1');
+  assert.strictEqual(st.writes().length, 0);
+});
+
+test('two edits on one scene store the previous values once, B restores the first state', async () => {
+  const st = three({ performers: [{ id: 'p1', name: 'Pat' }], studios: [{ id: 's1', name: 'Stu' }] });
+  const r = createReview(st.gql); await r.start();
+  await r.addItem('performers', { id: 'p1' });
+  await r.addItem('studio', { id: 's1' });
+  await r.skip(); await r.back();
+  assert.deepStrictEqual(st.store.get('1').performers, []);
+  assert.strictEqual(st.store.get('1').studio, null);
+});
+
+test('a failed write throws, keeps the current scene, and stores no undo record', async () => {
+  const st = three({ failUpdate: true }); const r = createReview(st.gql); await r.start();
+  await assert.rejects(() => r.decide('F'), /boom/);
+  assert.strictEqual(r.current().id, '1');
+  assert.strictEqual((await r.back()).id, '1');
+  assert.strictEqual(r.stagedTotal(), 0);
+});
+
+test('decide on the last scene returns null and current() is null', async () => {
+  const st = fakeStash({ scenes: [scene('1')] }); const r = createReview(st.gql); await r.start();
+  assert.strictEqual(await r.decide('K'), null);
+  assert.strictEqual(r.current(), null);
+  assert.strictEqual((await r.back()).id, '1');
+});
+
+test('load returns null for a scene that is gone, and the walk skips it', async () => {
+  const st = three(); const r = createReview(st.gql);
+  const queue = ['1', '2', '3'];
+  st.store.delete('2');
+  const gql = (q, v) => (q === Q.queue ? Promise.resolve({ findScenes: { scenes: queue.map((id) => ({ id })) } }) : st.gql(q, v));
+  const rv = createReview(gql); await rv.start();
+  assert.strictEqual(await rv.load('2'), null);
+  assert.strictEqual((await rv.skip()).id, '3');
+});
+
+test('addItem create with the name of an existing performer uses the existing id', async () => {
+  const st = three({ performers: [{ id: 'p1', name: 'Pat' }] }); const r = createReview(st.gql); await r.start();
+  const s = await r.addItem('performers', { create: 'PAT' });
+  assert.deepStrictEqual(s.performers.map((p) => p.id), ['p1']);
+  assert.strictEqual(st.calls.filter(([n]) => n === 'performerCreate').length, 0);
+});
+
+test('addItem create with a new name calls performerCreate then sceneUpdate', async () => {
+  const st = three(); const r = createReview(st.gql); await r.start();
+  const s = await r.addItem('performers', { create: 'New Person' });
+  assert.strictEqual(s.performers[0].name, 'New Person');
+  const order = st.calls.map(([n]) => n).filter((n) => ['performerCreate', 'update'].includes(n));
+  assert.deepStrictEqual(order, ['performerCreate', 'update']);
+});
+
+test('removeItem drops one tag and keeps the others', async () => {
+  const st = three(); const r = createReview(st.gql); await r.start();
+  const s = await r.removeItem('tags', '2');
+  assert.deepStrictEqual(s.tags, []);
+});
