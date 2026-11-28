@@ -49,6 +49,15 @@ A scene can hold files that were merged by mistake. Tick one or more files in a 
 
 The new scene has no metadata. Tags, performers and the rating stay on the old scene. Nothing is deleted. At least one file must stay in the old scene. If a move fails after the new scene exists, the dialog names the new scene and the files in it.
 
+## Files missing on disk
+
+Stash can list a file that is no longer on the disk, for example after `video shrink` replaced it. Stash does not say so. The plugin asks for the first byte of the stream of each scene on the page. The stream of a scene is its primary file. An answer 404 means that the file is gone.
+
+- The row shows "file missing". Its "Keep this" button is disabled, and the ranking never suggests it. The first rule of the ranking is "exists on disk".
+- A group where every file is gone has no suggestion.
+- The merge still copies the metadata of a scene with a missing file, and the delete step removes the record of the missing file. Run the Clean task of Stash only after the duplicates are resolved, because Clean removes the scenes whose files are all gone, with their metadata.
+- Only the primary file of a scene can be checked. A missing file that is not primary shows no mark. A network or server error counts as "unknown", not as missing.
+
 ## Missing phashes
 
 Next to the native warning "Missing phashes for N scenes" a button starts Stash's phash task. It skips scenes that already have a phash. The button shows the progress and the estimated time left. When the task ends it becomes "Finished - reload this page", and a click reloads the page.

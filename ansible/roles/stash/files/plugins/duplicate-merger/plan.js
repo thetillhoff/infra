@@ -10,7 +10,7 @@
     galleries { id }
     groups { group { id } scene_index }
     stash_ids { endpoint stash_id }
-    paths { sprite }
+    paths { sprite stream }
     files { id path basename width height duration frame_rate bit_rate size audio_codec video_codec mod_time fingerprints { type value } }`;
 
   const Q = {
