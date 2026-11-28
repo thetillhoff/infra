@@ -11,7 +11,7 @@
     groups { group { id } scene_index }
     stash_ids { endpoint stash_id }
     paths { sprite }
-    files { id path basename width height duration frame_rate bit_rate size audio_codec video_codec mod_time }`;
+    files { id path basename width height duration frame_rate bit_rate size audio_codec video_codec mod_time fingerprints { type value } }`;
 
   const Q = {
     multi: `query { findScenes(scene_filter: { file_count: { value: 1, modifier: GREATER_THAN } }, filter: { per_page: -1 }) { scenes { ${SCENE_FIELDS} } } }`,

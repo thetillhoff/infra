@@ -112,3 +112,39 @@ test('bitrate band is relative to the resolution and the codec', () => {
   assert.equal(bitrateBand(file({ width: 3222, height: 1660, bit_rate: 60.8e6, video_codec: 'h264' })), 'very high');
   assert.equal(bitrateBand(file({ bit_rate: 0 })), null);
 });
+
+// ---- file similarity inside one scene ----
+const fpFile = (id, phash, oshash) => ({ id, fingerprints: [...(phash ? [{ type: 'phash', value: phash }] : []), ...(oshash ? [{ type: 'oshash', value: oshash }] : [])] });
+
+test('phashDistance counts the differing bits of two hex phashes', () => {
+  const { phashDistance } = require('./rank.js');
+  assert.strictEqual(phashDistance('d5802a7f807faa55', 'd5802a7f807faa55'), 0);
+  assert.strictEqual(phashDistance('d5802a7f807faa55', 'd5802a7f807faa54'), 1);
+  assert.strictEqual(phashDistance('0000000000000000', 'ffffffffffffffff'), 64);
+  assert.strictEqual(phashDistance(null, 'ffffffffffffffff'), null);
+});
+
+test('fileSimilarity rates each file by its nearest other file', () => {
+  const { fileSimilarity } = require('./rank.js');
+  const r = fileSimilarity([fpFile('1', 'd5802a7f807faa55'), fpFile('2', 'd5802a7f807faa55'), fpFile('3', '0000000000000000')]);
+  assert.deepStrictEqual(r.map((x) => [x.distance, x.band]), [[0, 'same'], [0, 'same'], [32, 'differs']]);
+});
+
+test('fileSimilarity bands follow the accuracy levels of Stash: 0, 4, 8', () => {
+  const { fileSimilarity } = require('./rank.js');
+  const bits = (n) => (2n ** BigInt(n) - 1n).toString(16).padStart(16, '0');
+  const band = (n) => fileSimilarity([fpFile('1', '0000000000000000'), fpFile('2', bits(n))])[0].band;
+  assert.deepStrictEqual([0, 1, 4, 5, 8, 9].map(band), ['same', 'close', 'close', 'similar', 'similar', 'differs']);
+});
+
+test('fileSimilarity gives no band without a phash or without a second file', () => {
+  const { fileSimilarity } = require('./rank.js');
+  assert.strictEqual(fileSimilarity([fpFile('1', 'd5802a7f807faa55'), fpFile('2', null)])[0].band, null);
+  assert.strictEqual(fileSimilarity([fpFile('1', 'd5802a7f807faa55')])[0].band, null);
+});
+
+test('fileSimilarity marks files that share an oshash with another file', () => {
+  const { fileSimilarity } = require('./rank.js');
+  const r = fileSimilarity([fpFile('1', null, 'aaa'), fpFile('2', null, 'aaa'), fpFile('3', null, 'bbb')]);
+  assert.deepStrictEqual(r.map((x) => x.sameOshash), [true, true, false]);
+});

@@ -4,7 +4,7 @@
 (function () {
   'use strict';
 
-  const { pickKeeper, findConflicts, bitrateBand, bitrateRatio } = window.DupRank;
+  const { pickKeeper, findConflicts, bitrateBand, bitrateRatio, fileSimilarity } = window.DupRank;
   const { Q, buildPlan, runPlan, runCleanup, runSplit, moveInput } = window.DupPlan;
   const ROOT = '#scene-duplicate-checker';
   const cache = new Map(); // scene id -> scene
@@ -33,6 +33,7 @@
     .dm-band-ok { color: #5cb85c; }
     .dm-band-high { color: #8ec5f0; }
     .dm-band-very-high { color: #4a9be8; }
+    .dm-fp { margin: 0; font-family: SFMono-Regular, Menlo, Consolas, monospace; }
     .dm-badge { display: block; font-size: .8em; opacity: .85; }
     .dm-badge.dm-manual { color: #f0ad4e; }
     .dm-overlay { position: fixed; inset: 0; background: rgba(0,0,0,.6); z-index: 2000; overflow: auto; }
@@ -51,6 +52,20 @@
     const band = bitrateBand(f);
     if (!band) return '';
     return el('span', { className: `dm-band dm-band-${band.replace(' ', '-')}`, textContent: band, title: `Bitrate rating: ${bitrateRatio(f).toFixed(1)}x the lean limit of this resolution, after the codec factor` });
+  }
+
+  // The phash and the oshash of a file, coloured by how alike the other files of the scene are.
+  // The colours are those of the bitrate bands: green same, light blue close, pale amber similar, amber differs.
+  const SIM_CLASS = { same: 'ok', close: 'high', similar: 'low', differs: 'very-low' };
+  function phashCell(sim) {
+    if (!sim.phash) return '-';
+    const text = sim.distance === null ? sim.phash : `${sim.phash} (${sim.distance})`;
+    if (!sim.band) return el('span', { className: 'dm-fp', textContent: text });
+    return el('span', { className: `dm-band dm-fp dm-band-${SIM_CLASS[sim.band]}`, textContent: text, title: `The nearest other file of this scene differs by ${sim.distance} of 64 bits (${sim.band})` });
+  }
+  function oshashCell(sim) {
+    if (!sim.oshash) return '-';
+    return el('span', { className: `dm-fp${sim.sameOshash ? ' dm-band dm-band-ok' : ''}`, textContent: sim.oshash, title: sim.sameOshash ? 'Another file of this scene has the same oshash: a byte-identical copy' : 'No other file of this scene has this oshash' });
   }
 
   // ---- read the groups from the page ----------------------------------------------------------
@@ -331,6 +346,7 @@
     const splitBtn = el('button', { className: 'btn btn-secondary btn-sm', textContent: 'Split', disabled: true, title: 'Move the chosen files into a new scene' });
     const chosen = () => scene.files.filter((f) => boxes.get(f.id).checked);
     const refreshSplit = () => { splitBtn.disabled = !chosen().length || chosen().length >= scene.files.length; };
+    const sims = fileSimilarity(scene.files);
     const rows = scene.files.map((f, i) => {
       const isSuggested = f.id === suggestedId;
       const box = el('input', { type: 'checkbox', title: 'Choose to split off', onchange: refreshSplit });
@@ -345,6 +361,8 @@
         el('td', { textContent: `${Math.round(f.frame_rate || 0)} fps` }),
         el('td', {}, `${((f.bit_rate || 0) / 1e6).toFixed(2)} mbps`, bandPill(f)),
         el('td', { textContent: f.video_codec || '' }),
+        el('td', {}, phashCell(sims[i])),
+        el('td', {}, oshashCell(sims[i])),
         el('td', {}, el('button', { className: `btn ${isSuggested ? 'btn-success' : 'btn-secondary'} edit-button dm-keep`, textContent: isSuggested ? `Keep (${auto.trail.join(', ') || 'suggested'})` : 'Keep this', onclick: () => openCleanupModal(scene, f.id) })));
     });
     const th = (t) => el('th', { textContent: t });
@@ -352,7 +370,7 @@
       el('h6', {}, el('a', { href: `/scenes/${scene.id}`, textContent: scene.title || `Scene ${scene.id}` })),
       auto.manual ? el('div', { className: 'dm-badge dm-manual', textContent: `no suggestion: ${auto.manual}` }) : '',
       el('table', { className: 'table table-striped dm-files' },
-        el('thead', {}, el('tr', {}, th(''), th(''), th('Details'), th('Duration'), th('File Size'), th('Resolution'), th('Frame Rate'), th('Bit Rate'), th('Video Codec'), th(''))),
+        el('thead', {}, el('tr', {}, th(''), th(''), th('Details'), th('Duration'), th('File Size'), th('Resolution'), th('Frame Rate'), th('Bit Rate'), th('Video Codec'), th('Phash'), th('Oshash'), th(''))),
         el('tbody', {}, rows)),
       splitBtn);
     splitBtn.onclick = () => openSplitModal(scene, chosen(), block);
