@@ -182,6 +182,14 @@ serverFiles:
               severity: error
             annotations:
               summary: "The Longhorn backup target {{ $labels.backup_target }} is not available"
+          # Longhorn stops placing replicas on a disk below storage-minimal-available-percentage.
+          - alert: LonghornDiskNotSchedulable
+            expr: max by (node) (longhorn_disk_status{condition="schedulable"}) == 0
+            for: 1h
+            labels:
+              severity: warning
+            annotations:
+              summary: "Longhorn disk on node {{ $labels.node }} is not schedulable: move replicas away or free space"
       - name: certificates
         rules:
           # cert-manager renews 1/3 of the lifetime before expiry (10 days for the 30 day hubble certs).

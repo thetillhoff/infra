@@ -34,7 +34,7 @@ defaultSettings:
   # it (all volumes are V1). Keeping it on starved the nodes and OOMKilled the apiserver.
   v2DataEngine: false
   defaultReplicaCount: 2 # needs to be 1 if data-locality is strict-local
-  replicaAutoBalance: best-effort
+  replicaAutoBalance: least-effort # best-effort rebuilds replicas often on an unstable cluster
   nodeDrainPolicy: block-for-eviction
   # Upgrade volume engines to the new engine image after each Longhorn upgrade, one per node.
   concurrentAutomaticEngineUpgradePerNodeLimit: 1
