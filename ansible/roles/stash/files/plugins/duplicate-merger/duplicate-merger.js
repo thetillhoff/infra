@@ -96,14 +96,16 @@
   // 404 when that file is gone. Other files of a scene cannot be probed, so they count as present.
   const probed = new Map(); // scene id -> 'ok' | 'missing' | 'unknown'
   const PROBES = 6;
-  async function probeScene(scene) {
-    if (probed.has(scene.id)) return probed.get(scene.id);
-    let status = 'unknown'; // a network or server error is not proof that the file is gone
+  async function streamStatus(scene) {
     try {
       const res = await fetch(scene.paths.stream, { headers: { Range: 'bytes=0-0' } });
       res.body?.cancel();
-      status = res.status === 404 ? 'missing' : res.ok ? 'ok' : 'unknown';
-    } catch { /* stays unknown */ }
+      return res.status === 404 ? 'missing' : res.ok ? 'ok' : 'unknown'; // an error is not proof that the file is gone
+    } catch { return 'unknown'; }
+  }
+  async function probeScene(scene) {
+    if (probed.has(scene.id)) return probed.get(scene.id);
+    const status = await streamStatus(scene);
     probed.set(scene.id, status);
     if (status === 'missing' && scene.files[0]) scene.files[0].missing = true;
     return status;
@@ -319,7 +321,7 @@
       log.textContent = '';
       try {
         const plan = buildPlan(scenes, keeper, losers, conflicts, choices, mv.choice);
-        await runPlan(plan, gql, (m) => (log.textContent += m + '\n'), false);
+        await runPlan(plan, gql, (m) => (log.textContent += m + '\n'), false, streamStatus);
         hideGroup(group);
         scenes.forEach((s) => cache.delete(s.id));
         close();
@@ -355,7 +357,7 @@
     run.onclick = async () => {
       run.disabled = true;
       try {
-        await runCleanup(scene, keepFileId, gql, (m) => (log.textContent += m + '\n'), mv.choice);
+        await runCleanup(scene, keepFileId, gql, (m) => (log.textContent += m + '\n'), mv.choice, streamStatus);
         cache.delete(scene.id);
         document.querySelector(`[data-dm-scene="${scene.id}"]`)?.remove();
         overlay.remove();

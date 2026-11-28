@@ -58,6 +58,7 @@ Stash can list a file that is no longer on the disk, for example after `video sh
 - A group where every file is gone has no suggestion.
 - The merge still copies the metadata of a scene with a missing file, and the delete step removes the record of the missing file. Run the Clean task of Stash only after the duplicates are resolved, because Clean removes the scenes whose files are all gone, with their metadata.
 - Only the primary file of a scene can be checked. A missing file that is not primary shows no mark. A network or server error counts as "unknown", not as missing.
+- Before it deletes any file, the merge and the cleanup make the file to keep the primary file and ask for its first byte. Only a good answer lets the delete run. A 404 or an error stops the run with the message "Nothing was deleted", so a missing keeper cannot cost the last copy.
 
 ## Missing phashes
 

@@ -99,8 +99,16 @@
     };
   }
 
+  // The file that stays must be on the disk: a delete of the other files then leaves no copy. Only an
+  // "ok" answer of `probe` passes, so an unknown answer also stops. Call it after the keeper is primary.
+  async function assertKeeperOnDisk(sceneId, gql, probe) {
+    const fresh = (await gql(Q.scenes, { ids: [sceneId] })).findScenes.scenes[0];
+    const status = await probe(fresh);
+    if (status !== 'ok') throw new Error(`aborted before any delete: the file to keep could not be read from the disk (${status}). Nothing was deleted.`);
+  }
+
   // Runs the plan. Every mutation goes through `call`; with dry=true nothing is sent.
-  async function runPlan(plan, gql, log, dry) {
+  async function runPlan(plan, gql, log, dry, probe) {
     const call = async (label, q, v) => {
       log(`${dry ? '[dry run] would run' : 'run'} ${label} ${JSON.stringify(v)}`);
       return dry ? null : gql(q, v);
@@ -116,6 +124,7 @@
     if (plan.mergeSources.length)
       await call('sceneMerge (history, markers, files)', Q.merge, { input: { source: plan.mergeSources, destination: plan.dest.id, play_history: true, o_history: true } });
     await call('sceneUpdate (primary file)', Q.update, { input: { id: plan.dest.id, primary_file_id: plan.keepFileId } });
+    if (plan.deleteIds.length && !dry) await assertKeeperOnDisk(plan.dest.id, gql, probe);
     if (plan.deleteIds.length) await call('deleteFiles (from disk)', Q.deleteFiles, { ids: plan.deleteIds });
     if (plan.move) {
       if (dry) log(`[dry run] would run moveFiles ${JSON.stringify(plan.move)}`);
@@ -127,7 +136,7 @@
   // A scene that holds several files (made by the native Merge): keep one file, delete the rest.
   // It reads the scene again first, so a run that repeats an earlier one (or works on a stale page)
   // deletes only the files that still exist and never fails on a record that is gone.
-  async function runCleanup(scene, keepFileId, gql, log, move = {}) {
+  async function runCleanup(scene, keepFileId, gql, log, move = {}, probe) {
     const fresh = (await gql(Q.scenes, { ids: [scene.id] })).findScenes.scenes[0];
     const have = (fresh?.files || []).map((f) => f.id);
     if (!have.includes(keepFileId)) throw new Error('The file to keep is not in this scene any more. Reload the page.');
@@ -137,6 +146,7 @@
       await gql(Q.update, { input: { id: scene.id, primary_file_id: keepFileId } });
     }
     if (deleteIds.length) {
+      await assertKeeperOnDisk(scene.id, gql, probe);
       log(`run deleteFiles ${deleteIds.join(',')}`);
       await gql(Q.deleteFiles, { ids: deleteIds });
     }
