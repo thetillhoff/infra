@@ -5,7 +5,7 @@
   'use strict';
 
   const { pickKeeper, findConflicts, bitrateBand, bitrateRatio } = window.DupRank;
-  const { Q, buildPlan, runPlan, runCleanup, moveInput } = window.DupPlan;
+  const { Q, buildPlan, runPlan, runCleanup, runSplit, moveInput } = window.DupPlan;
   const ROOT = '#scene-duplicate-checker';
   const cache = new Map(); // scene id -> scene
   const el = (tag, props = {}, ...kids) => {
@@ -278,12 +278,48 @@
     document.body.append(overlay);
   }
 
+  function openSplitModal(scene, chosenFiles, block) {
+    const log = el('pre', { textContent: '' });
+    const run = el('button', { className: 'btn btn-primary', textContent: 'Split into a new scene' });
+    run.onclick = async () => {
+      run.disabled = true;
+      try {
+        const newId = await runSplit(scene, chosenFiles.map((f) => f.id), gql, (m) => (log.textContent += m + '\n'));
+        cache.delete(scene.id);
+        const fresh = (await gql(Q.scenes, { ids: [scene.id] })).findScenes.scenes[0];
+        const next = fresh.files.length > 1 ? sceneBlock(fresh) : el('div', { className: 'dm-scene' });
+        next.prepend(el('div', { className: 'dm-badge' }, `Scene ${scene.id}: split off into `, el('a', { href: `/scenes/${newId}`, textContent: `scene ${newId}` })));
+        block.replaceWith(next);
+        overlay.remove();
+      } catch (e) {
+        log.textContent += `ERROR: ${e.message}\n`;
+        if (!e.partial) run.disabled = false;
+      }
+    };
+    const overlay = el('div', { className: 'dm-overlay' }, el('div', { className: 'dm-modal' },
+      el('h4', { textContent: `Scene ${scene.id}: split off files` }),
+      el('h5', { textContent: 'Move to a new scene' }), chosenFiles.map((f) => el('div', { textContent: describe({ file: f }) })),
+      el('h5', { textContent: `Stay in scene ${scene.id}` }), scene.files.filter((f) => !chosenFiles.includes(f)).map((f) => el('div', { textContent: describe({ file: f }) })),
+      el('p', { className: 'dm-badge', textContent: 'The new scene has no metadata. Tags, performers and rating stay on the old scene. Nothing is deleted.' }),
+      el('div', { style: 'margin-top:1rem' }, run, ' ', el('button', { className: 'btn btn-secondary', textContent: 'Close', onclick: () => overlay.remove() })),
+      log));
+    document.body.append(overlay);
+  }
+
   function sceneBlock(scene) {
     const auto = pickKeeper([scene]);
     const suggestedId = auto.manual ? null : auto.keeper.file.id;
-    const rows = scene.files.map((f) => {
+    const boxes = new Map(); // file id -> checkbox: the files to split off
+    const splitBtn = el('button', { className: 'btn btn-secondary btn-sm', textContent: 'Split', disabled: true, title: 'Move the chosen files into a new scene' });
+    const chosen = () => scene.files.filter((f) => boxes.get(f.id).checked);
+    const refreshSplit = () => { splitBtn.disabled = !chosen().length || chosen().length >= scene.files.length; };
+    const rows = scene.files.map((f, i) => {
       const isSuggested = f.id === suggestedId;
+      const box = el('input', { type: 'checkbox', title: 'Choose to split off', onchange: refreshSplit });
+      boxes.set(f.id, box);
       return el('tr', {},
+        el('td', {}, box),
+        i === 0 ? el('td', { rowSpan: scene.files.length }, scene.paths?.sprite ? el('img', { src: scene.paths.sprite, width: 100, loading: 'lazy', alt: '' }) : '') : '',
         el('td', { className: 'text-left' }, el('p', {}, el('a', { href: `/scenes/${scene.id}`, textContent: f.basename })), el('p', { className: 'scene-path', textContent: f.path })),
         el('td', { textContent: fmtDur(f.duration) }),
         el('td', { textContent: fmtSize(f.size) }),
@@ -298,8 +334,10 @@
       el('h6', {}, el('a', { href: `/scenes/${scene.id}`, textContent: scene.title || `Scene ${scene.id}` })),
       auto.manual ? el('div', { className: 'dm-badge dm-manual', textContent: `no suggestion: ${auto.manual}` }) : '',
       el('table', { className: 'table table-striped dm-files' },
-        el('thead', {}, el('tr', {}, th('Details'), th('Duration'), th('File Size'), th('Resolution'), th('Frame Rate'), th('Bit Rate'), th('Video Codec'), th(''))),
-        el('tbody', {}, rows)));
+        el('thead', {}, el('tr', {}, th(''), th(''), th('Details'), th('Duration'), th('File Size'), th('Resolution'), th('Frame Rate'), th('Bit Rate'), th('Video Codec'), th(''))),
+        el('tbody', {}, rows)),
+      splitBtn);
+    splitBtn.onclick = () => openSplitModal(scene, chosen(), block);
     block.dataset.dmScene = scene.id;
     return block;
   }

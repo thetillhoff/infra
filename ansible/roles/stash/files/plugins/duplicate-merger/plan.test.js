@@ -111,3 +111,55 @@ test('a failed move is reported as partial, after the merge and delete', async (
   const gql = async (q) => { if (q === Qs.move) throw new Error('exists'); return {}; };
   await assert.rejects(runCleanup(sc('1', [lq, keep]), '11', gql, () => {}, { nameFrom: lq }), (e) => e.partial && /only the move failed: exists/.test(e.message));
 });
+
+// ---- split: move files out of a scene into a new one ----
+const splitScene = () => sc('1', [f('10'), f('11'), f('12')]); // files[0] is the primary file
+function splitGql({ failAssign = [] } = {}) {
+  const calls = [];
+  const gql = async (q, v) => {
+    const name = Object.entries(Q).find(([, s]) => s === q)[0];
+    calls.push([name, v]);
+    if (name === 'create') return { sceneCreate: { id: '99' } };
+    if (name === 'assign' && failAssign.includes(v.input.file_id)) throw new Error('assign failed');
+    return {};
+  };
+  return { gql, calls };
+}
+
+test('split creates a scene with the first chosen file, then moves the others into it', async () => {
+  const { runSplit } = require('./plan.js');
+  const { gql, calls } = splitGql();
+  const id = await runSplit(splitScene(), ['11', '12'], gql, () => {});
+  assert.strictEqual(id, '99');
+  assert.deepStrictEqual(calls[0], ['create', { input: { file_ids: ['11'] } }]);
+  assert.deepStrictEqual(calls.slice(1), [['assign', { input: { scene_id: '99', file_id: '12' } }]]);
+});
+
+test('split makes another file primary first when the primary file moves out', async () => {
+  const { runSplit } = require('./plan.js');
+  const { gql, calls } = splitGql();
+  await runSplit(splitScene(), ['10', '12'], gql, () => {});
+  assert.deepStrictEqual(calls[0], ['update', { input: { id: '1', primary_file_id: '11' } }]);
+  assert.strictEqual(calls[1][0], 'create');
+});
+
+test('split leaves the primary file alone when it stays', async () => {
+  const { runSplit } = require('./plan.js');
+  const { gql, calls } = splitGql();
+  await runSplit(splitScene(), ['11'], gql, () => {});
+  assert.ok(!calls.some(([n]) => n === 'update'));
+});
+
+test('split refuses no file and all files, before any call', async () => {
+  const { runSplit } = require('./plan.js');
+  const { gql, calls } = splitGql();
+  await assert.rejects(() => runSplit(splitScene(), [], gql, () => {}), /choose/i);
+  await assert.rejects(() => runSplit(splitScene(), ['10', '11', '12'], gql, () => {}), /at least one file/i);
+  assert.strictEqual(calls.length, 0);
+});
+
+test('a failed move says which scene holds the files already moved', async () => {
+  const { runSplit } = require('./plan.js');
+  const { gql } = splitGql({ failAssign: ['12'] });
+  await assert.rejects(() => runSplit(splitScene(), ['11', '12'], gql, () => {}), (e) => e.partial && /scene 99/.test(e.message));
+});
