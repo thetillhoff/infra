@@ -325,6 +325,15 @@ alertmanager:
 prometheus-pushgateway:
   enabled: false
 
+scrapeConfigs:
+  kubernetes-api-servers:
+    # The histogram buckets of the API server and etcd are about 40% of all series. No rule or
+    # dashboard uses them; the _sum and _count series stay.
+    metric_relabel_configs:
+      - source_labels: [__name__]
+        action: drop
+        regex: (apiserver|etcd)_.+_bucket
+
 # Convention-based auto-discovery: any Service with a port named `metrics`,
 # `<something>-metrics`, or `prometheus` is scraped automatically without needing
 # any annotations. This matches the port-naming convention used by virtually all
