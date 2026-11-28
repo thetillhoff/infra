@@ -42,7 +42,7 @@
     .dm-modal .dm-del { color: #ff8a8a; }
     .dm-modal .dm-manual { color: #f0ad4e; }
     .dm-modal label { display: block; }
-    .dm-modal select { background: #1b2a35; color: #fff; margin-left: .5rem; }
+    .dm-modal select { display: inline-block; width: auto; max-width: 100%; margin-left: .5rem; }
   ` }));
 
   // Rating of the bitrate against the lean limit of the resolution and the codec. The text is
@@ -160,7 +160,7 @@
       preview.textContent = `The kept file ends up at ${m ? `${m.destination_folder}/${m.destination_basename || keep.basename}` : keep.path}`;
     };
     const pick = (label, stay, opts, text, field) => el('label', {}, `${label} `,
-      el('select', { onchange: (e) => { choice[field] = opts[e.target.value]; show(); } },
+      el('select', { className: 'btn-secondary form-control', onchange: (e) => { choice[field] = opts[e.target.value]; show(); } },
         el('option', { value: '', textContent: stay }), opts.map((f, i) => el('option', { value: String(i), textContent: text(f) }))));
     show();
     return { choice, node: el('div', {}, el('h5', { textContent: 'Name and folder of the kept file' }),
