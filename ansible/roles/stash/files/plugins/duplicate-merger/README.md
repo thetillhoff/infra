@@ -28,7 +28,7 @@ When the files of a group differ in name or folder, both dialogs show two lists.
 ## Scenes that already hold several files
 
 The native Merge leaves one scene with several files. A section below the native table lists these scenes, one block per scene, one row per file. The sprite image of the scene shows at the left, as in the native table.
-The buttons work as in the table above: `Keep (<reason>)` on the suggested file (same rules as below), plain `Keep this` on every file of a 720p and 1080p scene. A click opens a dialog. It makes the chosen file the primary file and runs `deleteFiles` on the others.
+The buttons work as in the table above: `Keep (<reason>)` on the suggested file (same rules as below), plain `Keep this` on every file of a 720p and 1080p scene. A click opens a dialog. It makes the chosen file the primary file and runs `deleteFiles` on the others. The dialog reads the scene again first, so a repeated run on a stale page deletes only the files that still exist. If the chosen file is gone, it stops before any change.
 
 ### Are the files the same?
 
