@@ -57,7 +57,7 @@
   function readGroups() {
     const groups = [];
     let cur = null;
-    document.querySelectorAll(`${ROOT} table:not(.dm-files) tbody tr`).forEach((tr) => {
+    document.querySelectorAll(`${ROOT} table:not(.dm-files) tbody tr:not(.dm-extra)`).forEach((tr) => {
       const m = tr.querySelector('a[href^="/scenes/"]')?.getAttribute('href').match(/\/scenes\/(\d+)/);
       if (!m) { cur = null; return; }
       if (!cur || tr.classList.contains('duplicate-group')) groups.push((cur = { rows: [], ids: [] }));
@@ -78,6 +78,16 @@
     const f = c.file;
     return `${f.path} - ${f.width}x${f.height}, ${Math.round(f.frame_rate || 0)} fps, ${Math.round((f.bit_rate || 0) / 1000)} kb/s, ${(f.size / 1e6).toFixed(0)} MB`;
   };
+
+  // A row for a further file of a scene, with the same columns as the native table.
+  function fileRow(sceneId, f, keep) {
+    const cell = (...kids) => el('td', {}, ...kids);
+    return el('tr', { className: 'dm-extra' },
+      cell(), cell(),
+      cell(el('a', { href: `/scenes/${sceneId}`, textContent: f.basename }), el('div', {}, el('small', { textContent: f.path }))),
+      cell(), cell(fmtDur(f.duration)), cell(fmtSize(f.size)), cell(`${f.width}x${f.height}`),
+      cell(`${((f.bit_rate || 0) / 1e6).toFixed(2)} mbps`, bandPill(f)), cell(f.video_codec || ''), cell(keep));
+  }
 
   // ---- annotate -------------------------------------------------------------------------------
   let busy = false;
@@ -127,15 +137,27 @@
         g.rows.forEach((tr, i) => {
           tr.dataset.dm = '1';
           const id = g.ids[i];
-          const suggested = !auto.manual && auto.keeper.scene.id === id;
           const ops = tr.querySelector('td:last-child');
           if (!ops || ops.querySelector('[data-dm-keep]')) return;
-          const file = cache.get(id)?.files[0];
-          if (file && tr.children[7]) tr.children[7].append(bandPill(file)); // the Bit Rate column
-          const label = suggested ? `Keep (${auto.trail.join(', ') || 'suggested'})` : 'Keep this';
-          ops.append(el('button', { className: `btn ${suggested ? 'btn-success' : 'btn-secondary'} edit-button dm-keep`, textContent: label, onclick: () => openModal(g, scenes, id) }));
-          ops.lastElementChild.dataset.dmKeep = id;
+          const files = cache.get(id)?.files || [];
+          if (files[0] && tr.children[7]) tr.children[7].append(bandPill(files[0])); // the Bit Rate column
+          const keepButton = (file) => {
+            const isSuggested = !auto.manual && auto.keeper.file.id === file.id;
+            const label = isSuggested ? `Keep (${auto.trail.join(', ') || 'suggested'})` : 'Keep this';
+            const b = el('button', { className: `btn ${isSuggested ? 'btn-success' : 'btn-secondary'} edit-button dm-keep`, textContent: label, onclick: () => openModal(g, scenes, file.id) });
+            b.dataset.dmKeep = file.id;
+            return b;
+          };
+          ops.append(keepButton(files[0]));
           if (auto.manual && i === 0) ops.append(el('span', { className: 'dm-badge dm-manual', textContent: `no suggestion: ${auto.manual}` }));
+          // The native row shows only the primary file. The other files of the scene get a row each.
+          let after = tr;
+          files.slice(1).forEach((f) => {
+            const extra = fileRow(id, f, keepButton(f));
+            after.after(extra);
+            after = extra;
+            g.rows.push(extra); // so a finished run hides it with its group
+          });
         });
       }
     } catch (e) {
@@ -170,11 +192,10 @@
   }
 
   // ---- confirm dialog -------------------------------------------------------------------------
-  function openModal(group, scenes, chosenSceneId) {
+  function openModal(group, scenes, keepFileId) {
     const auto = pickKeeper(scenes);
-    const chosen = scenes.find((s) => s.id === chosenSceneId);
-    const keeper = chosen.id === auto.keeper.scene.id ? auto.keeper : pickKeeper([chosen]).keeper;
     const all = scenes.flatMap((scene) => scene.files.map((file) => ({ scene, file })));
+    const keeper = all.find((c) => c.file.id === keepFileId);
     const losers = all.filter((c) => c.file.id !== keeper.file.id);
     const conflicts = findConflicts(keeper.scene, scenes.filter((s) => s.id !== keeper.scene.id));
     const choices = {};

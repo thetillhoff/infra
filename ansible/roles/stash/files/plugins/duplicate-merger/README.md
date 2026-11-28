@@ -2,6 +2,7 @@
 
 Adds a "Keep" button to each row of the native Scene Duplicate Checker (Settings, Tools).
 The button of the suggested file shows the reason, for example "Keep (higher resolution)".
+The native table shows one file for each scene. When a scene holds more files, the plugin adds one row for each further file, with its own "Keep" button. The choice is always one file among all files of the group.
 A click opens a dialog that lists the file to keep and the files to delete. "Merge and delete the others" merges the metadata of the group into the kept file and deletes the other files from disk.
 The page does not reload: a resolved group is hidden.
 
