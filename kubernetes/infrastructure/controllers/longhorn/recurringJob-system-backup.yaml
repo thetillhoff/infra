@@ -1,6 +1,7 @@
 # Saves the Longhorn and Kubernetes objects (PVs, PVCs, settings) that a restore after a
-# cluster rebuild needs. It points to the newest volume backup of the `daily` job, which
-# runs before it; it creates a volume backup only for a volume that has none.
+# cluster rebuild needs. It creates no volume backup: a restore uses the newest backup of
+# the `daily` job. Another volume backup here collides with the slow backup deletion of
+# `daily` on the same volume (lock error).
 apiVersion: longhorn.io/v1beta2
 kind: RecurringJob
 metadata:
@@ -14,4 +15,4 @@ spec:
   concurrency: 1
   labels: {}
   parameters:
-    volume-backup-policy: if-not-present
+    volume-backup-policy: disabled

@@ -8,10 +8,9 @@ Both jobs write to the backup target `s3://hydra-k8s-backup@backblaze/` and keep
 | --- | --- | --- |
 | `daily` (`recurringJob-daily.yaml`) | 05:40 | One backup of each volume in the group `default`: the data. |
 | `system-backup` (`recurringJob-system-backup.yaml`) | 06:40 | The Longhorn settings and objects, and the PVs, PVCs and StorageClasses that tie the newest volume backups to their apps. |
-
 | `snapshot-delete` (`recurringJob-snapshot-delete.yaml`) | 07:40 | Deletes the snapshots of each volume in the group `default` beyond the newest 2. Needed because `system-backup` never deletes its snapshots. |
 
-A volume backup alone restores the data, but you must create the PV and PVC for it by hand. A system backup restores the volumes together with their PVs and PVCs, so that each app finds its data under the old PVC name. The system backup does not copy the data again: it points to the newest volume backup of each volume.
+A volume backup alone restores the data, but you must create the PV and PVC for it by hand. A system backup restores the volumes together with their PVs and PVCs, so that each app finds its data under the old PVC name. The system backup creates no volume backup (`volume-backup-policy: disabled`): a restore uses the newest `daily` backup of each volume. A volume backup in `system-backup` collides with the slow backup deletion of `daily` (lock error on the large volumes).
 
 ## Restore after a cluster rebuild
 
