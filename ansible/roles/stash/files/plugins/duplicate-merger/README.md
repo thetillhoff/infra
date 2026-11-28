@@ -14,6 +14,11 @@ For one group, in this order. A failed step stops the run before any delete.
 3. `sceneMerge` moves files, markers, and play and O history.
 4. `sceneUpdate` makes the kept file the primary file.
 5. `deleteFiles` deletes the other files from disk.
+6. `moveFiles` renames or moves the kept file, only if you chose it (see below). A failure here does not undo steps 1 to 5. The dialog reports it and does not retry.
+
+## Name and folder of the kept file
+
+When the files of a group differ in name or folder, both dialogs show two lists. "Name" can take the name of any other file, with the extension of the kept file. "Folder" can move the kept file into the folder of any other file. A line shows the final path. The move runs after the delete, so the name and the folder of a deleted file are free. Stash rejects a move onto a path that exists.
 
 ## Scenes that already hold several files
 
