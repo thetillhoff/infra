@@ -48,6 +48,7 @@ Rules run in order. Each rule keeps the best files and the next rule decides bet
 - `plan.js`: the steps and the GraphQL queries.
 - `duplicate-merger.js`: the page.
 - `*.test.js`: run with `node --test`.
+- `bitrate-histogram.js`: read-only. Shows how the bitrates of a library compare to the lean limit, per codec. Run it with `STASH_URL=... STASH_API_KEY=... node bitrate-histogram.js`.
 
 ## Limits
 
