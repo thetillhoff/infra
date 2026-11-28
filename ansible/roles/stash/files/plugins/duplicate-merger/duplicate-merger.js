@@ -42,7 +42,7 @@
     .dm-modal .dm-del { color: #ff8a8a; }
     .dm-modal .dm-manual { color: #f0ad4e; }
     .dm-modal label { display: block; }
-    .dm-modal select { display: inline-block; width: auto; max-width: 100%; margin-left: .5rem; }
+    .dm-modal select { font-family: SFMono-Regular, Menlo, Consolas, monospace; display: inline-block; width: auto; max-width: 100%; margin-left: .5rem; }
   ` }));
 
   // Rating of the bitrate against the lean limit of the resolution and the codec. The text is
@@ -172,6 +172,7 @@
   const stemOf = (b) => b.replace(/\.[^.]*$/, '');
   function moveUi(keep, others) {
     const choice = {};
+    const keepExt = keep.basename.slice(stemOf(keep.basename).length);
     const distinct = (key) => [...new Map(others.map((f) => [key(f), f])).values()];
     const names = distinct((f) => stemOf(f.basename)).filter((f) => stemOf(f.basename) !== stemOf(keep.basename));
     const dirs = distinct((f) => dirOf(f.path)).filter((f) => dirOf(f.path) !== dirOf(keep.path));
@@ -186,8 +187,9 @@
         el('option', { value: '', textContent: stay }), opts.map((f, i) => el('option', { value: String(i), textContent: text(f) }))));
     show();
     return { choice, node: el('div', {}, el('h5', { textContent: 'Name and folder of the kept file' }),
-      names.length ? pick('Name', `keep ${keep.basename}`, names, (f) => `use the name of ${f.basename}`, 'nameFrom') : '',
-      dirs.length ? pick('Folder', `keep ${dirOf(keep.path)}`, dirs, (f) => `move to ${dirOf(f.path)}`, 'folderFrom') : '',
+      // The first option is the kept file as it is. The others show the value the file would get.
+      names.length ? pick('Name', keep.basename, names, (f) => stemOf(f.basename) + keepExt, 'nameFrom') : '',
+      dirs.length ? pick('Folder', dirOf(keep.path), dirs, (f) => dirOf(f.path), 'folderFrom') : '',
       preview) };
   }
 
