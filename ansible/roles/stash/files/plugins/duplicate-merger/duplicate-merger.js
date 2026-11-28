@@ -65,6 +65,8 @@
 
   // ---- annotate -------------------------------------------------------------------------------
   let busy = false;
+  const fmtEta = (s) => (s >= 3600 ? `${Math.floor(s / 3600)} h ${Math.round((s % 3600) / 60)} min` : s >= 60 ? `${Math.round(s / 60)} min` : `${Math.round(s)} s`);
+
   // Puts a button next to the native "Missing phashes" warning.
   function ensurePhashButton() {
     const warn = [...document.querySelectorAll(`${ROOT} p.lead`)].find((p) => /phash/i.test(p.textContent));
@@ -74,10 +76,13 @@
       btn.disabled = true;
       try {
         const id = String((await gql(Q.phash)).metadataGenerate);
+        const t0 = Date.now();
         for (;;) {
           const job = ((await gql(Q.jobs)).jobQueue || []).find((j) => j.id === id);
           if (!job) break; // a finished job leaves the queue
-          btn.textContent = `Generating phashes... ${Math.round((job.progress || 0) * 100)}%`;
+          const p = job.progress || 0;
+          const eta = p > 0.01 ? `, about ${fmtEta(((Date.now() - t0) * (1 - p)) / p / 1000)} left` : '';
+          btn.textContent = `Generating phashes... ${Math.round(p * 100)}%${eta}`;
           await new Promise((r) => setTimeout(r, 1500));
         }
         btn.textContent = 'Finished - reload this page';
