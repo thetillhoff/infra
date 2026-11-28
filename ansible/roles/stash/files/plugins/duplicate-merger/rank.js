@@ -152,7 +152,11 @@
     });
   }
 
-  const api = { phashDistance, fileSimilarity, pickKeeper, findConflicts, unionIds, targetSide, shortSide, leanBps, bitrateRatio, bitrateBand, BANDS };
+  // ---- order by size: the groups that free the most space come first -----------------------------
+  const totalSize = (scenes) => scenes.reduce((n, s) => n + (s.files || []).reduce((m, f) => m + (f.size || 0), 0), 0);
+  const sortBySize = (list, sizeOf) => list.map((x, i) => ({ x, i, size: sizeOf(x) })).sort((a, b) => b.size - a.size || a.i - b.i).map((e) => e.x);
+
+  const api = { totalSize, sortBySize, phashDistance, fileSimilarity, pickKeeper, findConflicts, unionIds, targetSide, shortSide, leanBps, bitrateRatio, bitrateBand, BANDS };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.DupRank = api;
 })(typeof window !== 'undefined' ? window : globalThis);

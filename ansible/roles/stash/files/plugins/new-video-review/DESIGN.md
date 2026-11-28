@@ -49,7 +49,7 @@ A scene is in the queue when all of these hold:
 
 `K` and `F` set `organized` on. Without this mark a kept scene with no tags would stay in the queue. Scenes that the user rated in the past are not exempt: they appear once.
 
-The queue is sorted by `created_at`, oldest first. (Builder's call, see "Calls made".)
+The queue is sorted by the total size of the files of a scene, largest first, so the review frees the most space early. Scenes of equal size keep the order of `created_at`, oldest first. (The user chose this order.)
 
 ## The page
 
@@ -128,7 +128,6 @@ Each gets its own design. The order is open.
 
 These are my calls, not decisions of the user. Change any of them before the build.
 
-- The queue is sorted oldest first.
 - `K` sets no rating. It only turns `organized` on.
 - Tag, performer and studio edits write to Stash at once. They do not wait for a decision key.
 - The user can create tags, performers and studios from the field. The plugin creates the tag `to-delete` if it is missing.
