@@ -30,4 +30,4 @@ const pct = (xs, p) => xs[Math.min(xs.length - 1, Math.floor((p / 100) * xs.leng
       lo = hi;
     }
   }
-})().catch((e) => { console.error(e.message); process.exit(1); });
+})().catch((e) => { console.error(e.cause ? `${e.message}: ${e.cause.code || e.cause.message}` : e.message); process.exit(1); });
