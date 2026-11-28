@@ -20,13 +20,41 @@
     phash: `mutation { metadataGenerate(input: { phashes: true }) }`, // overwrite is off: only scenes without a phash
     jobs: `query { jobQueue { id status progress } }`,
     deleteFiles: `mutation ($ids: [ID!]!) { deleteFiles(ids: $ids) }`,
+    move: `mutation ($input: MoveFilesInput!) { moveFiles(input: $input) }`,
   };
 
   const uniq = (xs) => [...new Set(xs)];
   const ids = (xs) => (xs || []).map((x) => String(x.id));
 
+  const dirOf = (p) => p.slice(0, p.lastIndexOf('/'));
+  const stemOf = (b) => (b.lastIndexOf('.') > 0 ? b.slice(0, b.lastIndexOf('.')) : b);
+  const extOf = (b) => (b.lastIndexOf('.') > 0 ? b.slice(b.lastIndexOf('.')) : '');
+
+  // The moveFiles input that gives the kept file the name of nameFrom and the folder of folderFrom
+  // (both default to the kept file itself). The extension always stays the one of the kept file.
+  function moveInput(keep, nameFrom = keep, folderFrom = keep) {
+    const basename = stemOf(nameFrom.basename) + extOf(keep.basename);
+    const folder = dirOf(folderFrom.path);
+    if (basename === keep.basename && folder === dirOf(keep.path)) return null;
+    // Stash rejects a rename without a folder, so the folder is always sent.
+    return { ids: [keep.id], destination_folder: folder, ...(basename !== keep.basename && { destination_basename: basename }) };
+  }
+
+  // Runs after the delete, so the name and the folder of a deleted file are free. A failure here
+  // leaves the merge and the delete in place, so it is reported and not retried.
+  async function runMove(input, gql, log) {
+    log(`run moveFiles ${JSON.stringify(input)}`);
+    try {
+      await gql(Q.move, { input });
+    } catch (e) {
+      e.partial = true;
+      e.message = `merge and delete are done, only the move failed: ${e.message}`;
+      throw e;
+    }
+  }
+
   // keeper: {scene, file}; losers: [{scene, file}]; choices: {field: sceneId} for flagged single-value fields.
-  function buildPlan(scenes, keeper, losers, conflicts, choices = {}) {
+  function buildPlan(scenes, keeper, losers, conflicts, choices = {}, move = {}) {
     const dest = keeper.scene;
     const others = scenes.filter((s) => s.id !== dest.id);
     const input = { id: dest.id };
@@ -63,6 +91,7 @@
       mergeSources: others.map((s) => s.id),
       keepFileId: keeper.file.id,
       deleteIds: gone.map((l) => l.file.id),
+      move: moveInput(keeper.file, move.nameFrom, move.folderFrom),
       required: { performers: input.performer_ids, tags: input.tag_ids },
     };
   }
@@ -85,20 +114,26 @@
       await call('sceneMerge (history, markers, files)', Q.merge, { input: { source: plan.mergeSources, destination: plan.dest.id, play_history: true, o_history: true } });
     await call('sceneUpdate (primary file)', Q.update, { input: { id: plan.dest.id, primary_file_id: plan.keepFileId } });
     if (plan.deleteIds.length) await call('deleteFiles (from disk)', Q.deleteFiles, { ids: plan.deleteIds });
+    if (plan.move) {
+      if (dry) log(`[dry run] would run moveFiles ${JSON.stringify(plan.move)}`);
+      else await runMove(plan.move, gql, log);
+    }
     log(dry ? 'dry run done, nothing changed' : 'done');
   }
 
   // A scene that holds several files (made by the native Merge): keep one file, delete the rest.
-  async function runCleanup(scene, keepFileId, gql, log) {
+  async function runCleanup(scene, keepFileId, gql, log, move = {}) {
     const deleteIds = scene.files.map((f) => f.id).filter((id) => id !== keepFileId);
     log(`run primary file ${keepFileId}`);
     await gql(Q.update, { input: { id: scene.id, primary_file_id: keepFileId } });
     log(`run deleteFiles ${deleteIds.join(',')}`);
     await gql(Q.deleteFiles, { ids: deleteIds });
+    const input = moveInput(scene.files.find((f) => f.id === keepFileId), move.nameFrom, move.folderFrom);
+    if (input) await runMove(input, gql, log);
     log('done');
   }
 
-  const api = { Q, buildPlan, runPlan, runCleanup };
+  const api = { Q, buildPlan, runPlan, runCleanup, moveInput };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.DupPlan = api;
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -5,7 +5,7 @@
   'use strict';
 
   const { pickKeeper, findConflicts } = window.DupRank;
-  const { Q, buildPlan, runPlan, runCleanup } = window.DupPlan;
+  const { Q, buildPlan, runPlan, runCleanup, moveInput } = window.DupPlan;
   const ROOT = '#scene-duplicate-checker';
   const cache = new Map(); // scene id -> scene
   const el = (tag, props = {}, ...kids) => {
@@ -36,6 +36,7 @@
     .dm-modal .dm-del { color: #ff8a8a; }
     .dm-modal .dm-manual { color: #f0ad4e; }
     .dm-modal label { display: block; }
+    .dm-modal select { background: #1b2a35; color: #fff; margin-left: .5rem; }
   ` }));
 
   // ---- read the groups from the page ----------------------------------------------------------
@@ -128,6 +129,30 @@
     }
   }
 
+  // ---- name and folder of the kept file: both can come from any other file of the group ---------
+  const dirOf = (p) => p.slice(0, p.lastIndexOf('/'));
+  const stemOf = (b) => b.replace(/\.[^.]*$/, '');
+  function moveUi(keep, others) {
+    const choice = {};
+    const distinct = (key) => [...new Map(others.map((f) => [key(f), f])).values()];
+    const names = distinct((f) => stemOf(f.basename)).filter((f) => stemOf(f.basename) !== stemOf(keep.basename));
+    const dirs = distinct((f) => dirOf(f.path)).filter((f) => dirOf(f.path) !== dirOf(keep.path));
+    if (!names.length && !dirs.length) return { node: '', choice };
+    const preview = el('div', { className: 'dm-badge' });
+    const show = () => {
+      const m = moveInput(keep, choice.nameFrom, choice.folderFrom);
+      preview.textContent = `The kept file ends up at ${m ? `${m.destination_folder}/${m.destination_basename || keep.basename}` : keep.path}`;
+    };
+    const pick = (label, stay, opts, text, field) => el('label', {}, `${label} `,
+      el('select', { onchange: (e) => { choice[field] = opts[e.target.value]; show(); } },
+        el('option', { value: '', textContent: stay }), opts.map((f, i) => el('option', { value: String(i), textContent: text(f) }))));
+    show();
+    return { choice, node: el('div', {}, el('h5', { textContent: 'Name and folder of the kept file' }),
+      names.length ? pick('Name', `keep ${keep.basename}`, names, (f) => `use the name of ${f.basename}`, 'nameFrom') : '',
+      dirs.length ? pick('Folder', `keep ${dirOf(keep.path)}`, dirs, (f) => `move to ${dirOf(f.path)}`, 'folderFrom') : '',
+      preview) };
+  }
+
   // ---- confirm dialog -------------------------------------------------------------------------
   function openModal(group, scenes, chosenSceneId) {
     const auto = pickKeeper(scenes);
@@ -137,6 +162,7 @@
     const losers = all.filter((c) => c.file.id !== keeper.file.id);
     const conflicts = findConflicts(keeper.scene, scenes.filter((s) => s.id !== keeper.scene.id));
     const choices = {};
+    const mv = moveUi(keeper.file, losers.map((c) => c.file));
 
     const close = () => overlay.remove();
     const log = el('pre', { textContent: '' });
@@ -157,14 +183,15 @@
       run.disabled = true;
       log.textContent = '';
       try {
-        const plan = buildPlan(scenes, keeper, losers, conflicts, choices);
+        const plan = buildPlan(scenes, keeper, losers, conflicts, choices, mv.choice);
         await runPlan(plan, gql, (m) => (log.textContent += m + '\n'), false);
         group.rows.forEach((tr) => (tr.dataset.dmDone = '1'));
         scenes.forEach((s) => cache.delete(s.id));
         close();
       } catch (e) {
         log.textContent += `ERROR: ${e.message}\n`;
-        run.disabled = false; // a failed run stopped before any delete, so it can be retried
+        if (e.partial) group.rows.forEach((tr) => (tr.dataset.dmDone = '1')); // the merge is done, only the move failed
+        else run.disabled = false; // a failed run stopped before any delete, so it can be retried
       }
     };
 
@@ -174,6 +201,7 @@
       el('h5', { textContent: 'Keep' }), el('div', { textContent: describe(keeper) }),
       el('h5', { textContent: 'Delete' }), losers.map((c) => el('div', { className: 'dm-del', textContent: describe(c) })),
       conflicts.length ? [el('h5', { textContent: 'Values that differ' }), conflictUi] : '',
+      mv.node,
       needReview ? el('label', {}, review, ' I checked the choices above') : '',
       el('div', { style: 'margin-top:1rem' }, run, ' ', el('button', { className: 'btn btn-secondary', textContent: 'Close', onclick: close })),
       log));
@@ -187,23 +215,25 @@
   function openCleanupModal(scene, keepFileId) {
     const keep = scene.files.find((f) => f.id === keepFileId);
     const log = el('pre', { textContent: '' });
+    const mv = moveUi(keep, scene.files.filter((f) => f.id !== keepFileId));
     const run = el('button', { className: 'btn btn-danger', textContent: 'Delete the others' });
     run.onclick = async () => {
       run.disabled = true;
       try {
-        await runCleanup(scene, keepFileId, gql, (m) => (log.textContent += m + '\n'));
+        await runCleanup(scene, keepFileId, gql, (m) => (log.textContent += m + '\n'), mv.choice);
         cache.delete(scene.id);
         document.querySelector(`[data-dm-scene="${scene.id}"]`)?.remove();
         overlay.remove();
       } catch (e) {
         log.textContent += `ERROR: ${e.message}\n`;
-        run.disabled = false;
+        if (!e.partial) run.disabled = false;
       }
     };
     const overlay = el('div', { className: 'dm-overlay' }, el('div', { className: 'dm-modal' },
       el('h4', { textContent: `Scene ${scene.id}: keep one file` }),
       el('h5', { textContent: 'Keep' }), el('div', { textContent: describe({ file: keep }) }),
       el('h5', { textContent: 'Delete' }), scene.files.filter((f) => f.id !== keepFileId).map((f) => el('div', { className: 'dm-del', textContent: describe({ file: f }) })),
+      mv.node,
       el('div', { style: 'margin-top:1rem' }, run, ' ', el('button', { className: 'btn btn-secondary', textContent: 'Close', onclick: () => overlay.remove() })),
       log));
     document.body.append(overlay);

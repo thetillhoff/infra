@@ -3,7 +3,7 @@ const assert = require('node:assert');
 const { Q, buildPlan, runPlan } = require('./plan.js');
 const { pickKeeper, findConflicts } = require('./rank.js');
 
-const f = (id, o = {}) => ({ id, width: 1280, height: 720, duration: 600, frame_rate: 30, bit_rate: 500000, size: 1e8, audio_codec: 'aac', mod_time: '2026-01-01', ...o });
+const f = (id, o = {}) => ({ id, path: `/data/${id}.mp4`, basename: `${id}.mp4`, width: 1280, height: 720, duration: 600, frame_rate: 30, bit_rate: 500000, size: 1e8, audio_codec: 'aac', mod_time: '2026-01-01', ...o });
 const sc = (id, files, o = {}) => ({ id, title: '', rating100: 0, studio: null, performers: [], tags: [], galleries: [], urls: [], stash_ids: [], groups: [], files, ...o });
 
 function setup(overrides = {}) {
@@ -82,4 +82,32 @@ test('cleanup: the chosen file becomes primary and the other files are deleted',
   assert.deepEqual(calls.map((c) => c[0]), ['update', 'deleteFiles']);
   assert.deepEqual(calls[0][1].input, { id: '1', primary_file_id: '11' });
   assert.deepEqual(calls[1][1], { ids: ['10', '12'] });
+});
+
+const named = (id, path) => f(id, { path, basename: path.slice(path.lastIndexOf('/') + 1) });
+
+test('move: the name and the folder come from the chosen files, the extension stays', () => {
+  const { moveInput } = require('./plan.js');
+  const keep = named('1', '/data/dump/b.mkv'), lq = named('2', '/data/structured/a.mp4');
+  assert.deepEqual(moveInput(keep, lq, lq), { ids: ['1'], destination_basename: 'a.mkv', destination_folder: '/data/structured' });
+  assert.deepEqual(moveInput(keep, lq), { ids: ['1'], destination_folder: '/data/dump', destination_basename: 'a.mkv' });
+  assert.deepEqual(moveInput(keep, keep, lq), { ids: ['1'], destination_folder: '/data/structured' });
+  assert.equal(moveInput(keep), null);
+  assert.equal(moveInput(keep, named('3', '/data/other/b.mp4')), null);
+});
+
+test('cleanup: the move runs after the delete', async () => {
+  const keep = named('11', '/data/dump/b.mp4'), lq = named('10', '/data/structured/a.mp4');
+  const { runCleanup } = require('./plan.js');
+  const { gql, calls } = fakeGql();
+  await runCleanup(sc('1', [lq, keep]), '11', gql, () => {}, { nameFrom: lq, folderFrom: lq });
+  assert.deepEqual(calls.map((c) => c[0]), ['update', 'deleteFiles', 'move']);
+  assert.deepEqual(calls[2][1].input, { ids: ['11'], destination_basename: 'a.mp4', destination_folder: '/data/structured' });
+});
+
+test('a failed move is reported as partial, after the merge and delete', async () => {
+  const keep = named('11', '/data/dump/b.mp4'), lq = named('10', '/data/structured/a.mp4');
+  const { runCleanup, Q: Qs } = require('./plan.js');
+  const gql = async (q) => { if (q === Qs.move) throw new Error('exists'); return {}; };
+  await assert.rejects(runCleanup(sc('1', [lq, keep]), '11', gql, () => {}, { nameFrom: lq }), (e) => e.partial && /only the move failed: exists/.test(e.message));
 });
