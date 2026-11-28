@@ -10,7 +10,7 @@ A scene is in the queue when all of these are true:
 - It has no performer and no studio.
 - It has no tag, or only the tag `bad-quality`.
 
-The queue runs from the oldest scene to the newest. `F` and `K` turn `organized` on, so the scene leaves the queue.
+The queue runs from the scene with the largest total file size to the smallest. Scenes of equal size keep the order of their creation date. `F` and `K` turn `organized` on, so the scene leaves the queue.
 
 ## Keys
 

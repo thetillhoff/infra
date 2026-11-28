@@ -251,3 +251,19 @@ test('upcoming returns the next scenes in queue order and stops at the end', asy
   await r.skip(); await r.skip();
   assert.deepStrictEqual(await r.upcoming(2), []);
 });
+
+test('start puts the scene with the largest total file size first, and keeps the queue order for equal sizes', async () => {
+  const gql = async (q, v) => {
+    const name = nameOf(q);
+    if (name === 'findTags') return { findTags: { tags: [] } };
+    if (name === 'scene') return { findScene: { id: v.id, tags: [], performers: [], studio: null, paths: { sprite: '' } } };
+    return { findScenes: { scenes: [
+      { id: '1', files: [{ size: 5 }] }, { id: '2', files: [{ size: 3 }, { size: 9 }] }, { id: '3', files: [{ size: 5 }] }, { id: '4', files: [] },
+    ] } };
+  };
+  const r = createReview(gql);
+  await r.start();
+  const order = [r.current().id];
+  for (let s; (s = await r.skip());) order.push(s.id);
+  assert.deepStrictEqual(order, ['2', '1', '3', '4']);
+});

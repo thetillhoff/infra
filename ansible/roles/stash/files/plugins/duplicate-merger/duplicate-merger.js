@@ -4,7 +4,7 @@
 (function () {
   'use strict';
 
-  const { pickKeeper, findConflicts, bitrateBand, bitrateRatio, fileSimilarity } = window.DupRank;
+  const { pickKeeper, findConflicts, bitrateBand, bitrateRatio, fileSimilarity, totalSize, sortBySize } = window.DupRank;
   const { Q, buildPlan, runPlan, runCleanup, runSplit, moveInput } = window.DupPlan;
   const ROOT = '#scene-duplicate-checker';
   const cache = new Map(); // scene id -> scene
@@ -20,6 +20,25 @@
     if (json.errors) throw new Error(json.errors.map((e) => e.message).join('; '));
     return json.data;
   }
+
+  // The native table pages through the list that Stash returns, so a sort of the rows would only sort one
+  // page. The list is sorted here instead, in the answer to the query: the groups with the most bytes first.
+  const nativeFetch = window.fetch.bind(window);
+  window.fetch = async (input, init) => {
+    const res = await nativeFetch(input, init);
+    if (typeof init?.body !== 'string' || !init.body.includes('"operationName":"FindDuplicateScenes"')) return res;
+    try {
+      const json = await res.clone().json();
+      if (!Array.isArray(json?.data?.findDuplicateScenes)) return res;
+      json.data.findDuplicateScenes = sortBySize(json.data.findDuplicateScenes, totalSize);
+      const headers = new Headers(res.headers);
+      headers.delete('content-length');
+      headers.delete('content-encoding');
+      return new Response(JSON.stringify(json), { status: res.status, statusText: res.statusText, headers });
+    } catch {
+      return res; // an unsorted list is better than none
+    }
+  };
 
   document.head.append(el('style', { textContent: `
     [data-dm-done] { display: none; }
@@ -428,7 +447,7 @@
     if (!root || multiBusy || root.querySelector('.dm-multi')) return;
     multiBusy = true;
     try {
-      const scenes = (await gql(Q.multi)).findScenes.scenes;
+      const scenes = sortBySize((await gql(Q.multi)).findScenes.scenes, (s) => totalSize([s]));
       if (root.querySelector('.dm-multi')) return;
       const head = scenes.length ? [el('h5', { textContent: `Scenes that hold several files (${scenes.length})` })] : [];
       root.append(el('div', { className: 'dm-multi' }, head, scenes.map(sceneBlock)));

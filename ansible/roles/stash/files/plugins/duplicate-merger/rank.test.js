@@ -195,3 +195,17 @@ test('a file without dimensions or bit rate does not break the bitrate rule', ()
   const a = file({ width: 0, height: 0, bit_rate: 0 }), b = file({});
   assert.ok(run([a, b]).keeper);
 });
+
+// ---- order by the size of the files ----
+test('totalSize adds the files of all scenes', () => {
+  const { totalSize } = require('./rank.js');
+  assert.strictEqual(totalSize([{ files: [{ size: 5 }, { size: 7 }] }, { files: [{ size: 10 }] }, { files: [] }, {}]), 22);
+  assert.strictEqual(totalSize([{ files: [{ size: null }] }]), 0);
+});
+
+test('sortBySize puts the largest first and keeps the order of equal sizes', () => {
+  const { sortBySize } = require('./rank.js');
+  const items = [{ n: 'a', s: 5 }, { n: 'b', s: 9 }, { n: 'c', s: 5 }, { n: 'd', s: 1 }];
+  assert.deepStrictEqual(sortBySize(items, (x) => x.s).map((x) => x.n), ['b', 'a', 'c', 'd']);
+  assert.deepStrictEqual(items.map((x) => x.n), ['a', 'b', 'c', 'd']); // the input stays as it was
+});

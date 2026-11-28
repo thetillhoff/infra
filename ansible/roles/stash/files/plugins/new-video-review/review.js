@@ -11,7 +11,7 @@
     paths { stream sprite vtt } sceneStreams { url mime_type label }`;
 
   const Q = {
-    queue: 'query ($filter: FindFilterType, $scene_filter: SceneFilterType) { findScenes(filter: $filter, scene_filter: $scene_filter) { scenes { id } } }',
+    queue: 'query ($filter: FindFilterType, $scene_filter: SceneFilterType) { findScenes(filter: $filter, scene_filter: $scene_filter) { scenes { id files { size } } } }',
     scene: `query ($id: ID!) { findScene(id: $id) { ${SCENE_FIELDS} } }`,
     findTags: 'query ($q: String!) { findTags(filter: { q: $q, per_page: 10 }) { tags { id name } } }',
     findPerformers: 'query ($q: String!) { findPerformers(filter: { q: $q, per_page: 10 }) { performers { id name } } }',
@@ -81,7 +81,10 @@
 
     async function start() {
       const filter = { per_page: -1, sort: 'created_at', direction: 'ASC' };
-      ids = (await gql(Q.queue, { filter, scene_filter: QUEUE_FILTER(await tagId(BAD_QUALITY)) })).findScenes.scenes.map((s) => s.id);
+      const scenes = (await gql(Q.queue, { filter, scene_filter: QUEUE_FILTER(await tagId(BAD_QUALITY)) })).findScenes.scenes;
+      // The scenes that take the most space come first, so the review frees the most space early. Equal sizes keep the order of the query.
+      const size = (s) => (s.files || []).reduce((n, f) => n + (f.size || 0), 0);
+      ids = scenes.map((s, i) => ({ id: s.id, i, size: size(s) })).sort((a, b) => b.size - a.size || a.i - b.i).map((e) => e.id);
       visits.length = 0; cache.clear();
       await goto(0);
       return ids.length;
