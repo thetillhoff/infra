@@ -26,6 +26,7 @@
     .dm-keep { white-space: normal; }
     .dm-multi { margin-top: 2rem; }
     .dm-scene { margin-bottom: 1.5rem; }
+    .dm-files td, .dm-files th { text-align: left; vertical-align: top; }
     .dm-badge { display: block; font-size: .8em; opacity: .85; }
     .dm-badge.dm-manual { color: #f0ad4e; }
     .dm-overlay { position: fixed; inset: 0; background: rgba(0,0,0,.6); z-index: 2000; overflow: auto; }
@@ -41,7 +42,7 @@
   function readGroups() {
     const groups = [];
     let cur = null;
-    document.querySelectorAll(`${ROOT} table tbody tr`).forEach((tr) => {
+    document.querySelectorAll(`${ROOT} table:not(.dm-files) tbody tr`).forEach((tr) => {
       const m = tr.querySelector('a[href^="/scenes/"]')?.getAttribute('href').match(/\/scenes\/(\d+)/);
       if (!m) { cur = null; return; }
       if (!cur || tr.classList.contains('duplicate-group')) groups.push((cur = { rows: [], ids: [] }));
@@ -179,6 +180,7 @@
   }
 
   // ---- scenes that already hold several files: a section below the native table --------------------
+  const fmtSize = (b) => (b >= 2 ** 30 ? `${(b / 2 ** 30).toFixed(1)} GiB` : b >= 2 ** 20 ? `${(b / 2 ** 20).toFixed(0)} MiB` : `${Math.round(b / 1024)} KiB`);
   const fmtDur = (s) => `${Math.floor((s || 0) / 60)}:${String(Math.round((s || 0) % 60)).padStart(2, '0')}`;
 
   function openCleanupModal(scene, keepFileId) {
@@ -211,18 +213,22 @@
     const rows = scene.files.map((f) => {
       const isSuggested = f.id === suggestedId;
       return el('tr', {},
-        el('td', {}, el('div', { textContent: f.basename }), el('small', { textContent: f.path })),
+        el('td', { className: 'text-left' }, el('p', {}, el('a', { href: `/scenes/${scene.id}`, textContent: f.basename })), el('p', { className: 'scene-path', textContent: f.path })),
         el('td', { textContent: fmtDur(f.duration) }),
+        el('td', { textContent: fmtSize(f.size) }),
         el('td', { textContent: `${f.width}x${f.height}` }),
         el('td', { textContent: `${Math.round(f.frame_rate || 0)} fps` }),
-        el('td', { textContent: `${Math.round((f.bit_rate || 0) / 1000)} kb/s` }),
-        el('td', { textContent: `${(f.size / 1e6).toFixed(0)} MB` }),
+        el('td', { textContent: `${((f.bit_rate || 0) / 1e6).toFixed(2)} mbps` }),
+        el('td', { textContent: f.video_codec || '' }),
         el('td', {}, el('button', { className: `btn ${isSuggested ? 'btn-success' : 'btn-secondary'} edit-button dm-keep`, textContent: isSuggested ? `Keep (${auto.trail.join(', ') || 'suggested'})` : 'Keep this', onclick: () => openCleanupModal(scene, f.id) })));
     });
+    const th = (t) => el('th', { textContent: t });
     const block = el('div', { className: 'dm-scene' },
-      el('h6', { textContent: `Scene ${scene.id}${scene.title ? ' - ' + scene.title : ''}` }),
+      el('h6', {}, el('a', { href: `/scenes/${scene.id}`, textContent: scene.title || `Scene ${scene.id}` })),
       auto.manual ? el('div', { className: 'dm-badge dm-manual', textContent: `no suggestion: ${auto.manual}` }) : '',
-      el('table', { className: 'table table-sm' }, el('tbody', {}, rows)));
+      el('table', { className: 'table table-striped dm-files' },
+        el('thead', {}, el('tr', {}, th('Details'), th('Duration'), th('File Size'), th('Resolution'), th('Frame Rate'), th('Bit Rate'), th('Video Codec'), th(''))),
+        el('tbody', {}, rows)));
     block.dataset.dmScene = scene.id;
     return block;
   }
