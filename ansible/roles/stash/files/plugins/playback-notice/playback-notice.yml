@@ -1,0 +1,7 @@
+name: Playback Notice
+description: Shows why a scene does not play, for example when the file is missing on the disk, instead of loading forever.
+version: 0.1.0
+
+ui:
+  javascript:
+    - playback-notice.js
