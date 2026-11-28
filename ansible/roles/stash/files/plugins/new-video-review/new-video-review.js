@@ -296,6 +296,15 @@
     return () => { window.removeEventListener('keydown', onKey, true); page.remove(); };
   }
 
+  // The plugin API has no navigation hook, so the link goes into the navbar by DOM. React may redraw the bar, so it is added again when missing.
+  function addNavLink() {
+    const nav = document.querySelector('.navbar-nav');
+    if (!nav || nav.querySelector('.nvr-nav')) return;
+    nav.append(el('div', { className: 'col-4 col-sm-3 col-md-2 col-lg-auto nav-link nvr-nav' },
+      el('a', { href: PAGE_PATH, className: 'minimal p-4 p-xl-2 d-flex d-xl-inline-block flex-column justify-content-between align-items-center btn btn-primary', textContent: 'Review' })));
+  }
+  new MutationObserver(addNavLink).observe(document.body, { childList: true, subtree: true });
+
   let dispose = null;
   const setRef = (node) => {
     if (node) dispose = mount(node);

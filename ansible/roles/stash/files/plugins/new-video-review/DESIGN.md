@@ -134,10 +134,9 @@ These are my calls, not decisions of the user. Change any of them before the bui
 - The user can create tags, performers and studios from the field. The plugin creates the tag `to-delete` if it is missing.
 - `D` stages only. It does not set 1 star.
 - `sceneDestroy` deletes all files of the scene and its generated files.
-
-## Left to the builder
-
-- How to add a link to the page in the Stash navigation, if the plugin API allows it.
-- Which stream the player uses when the browser cannot play the file directly (for example HEVC). `sceneStreams` lists the options.
-- The exact `scene_filter` for "no tag, or only `bad-quality`" (an OR of two conditions).
-- The size of the preload window and the paging of the queue.
+- The navigation link goes into the navbar by DOM code, because the plugin API has no navigation hook. A redraw of the bar by React makes the observer add it again.
+- The player streams the file directly. For HEVC in a browser that cannot decode it, it uses the "MP4" transcode of `sceneStreams`.
+- The queue filter is `organized` off, `performer_count` 0, `is_missing: studio`, and in an `AND` block: `tag_count` 0 or (`tag_count` 1 and `bad-quality` included). A top-level `OR` would swallow the other conditions.
+- The queue loads all ids in one request. A decision does not reload it, so no paging is needed. The next 3 scenes preload.
+- `B` restores the first snapshot of the previous scene. Edits on the scene on screen stay, because they are written already.
+- The header counts staged scenes with a query to Stash, so the number stays right after an unstage.
