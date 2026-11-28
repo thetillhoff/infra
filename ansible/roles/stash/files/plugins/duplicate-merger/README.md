@@ -19,7 +19,7 @@ For one group, in this order. A failed step stops the run before any delete.
 
 ## Bit rate rating
 
-Next to the bit rate, a label shows how it compares to the lean limit of the resolution, in five bands from "very low" to "very high". The limit scales with the pixel count, so the rating fits any resolution. h264 counts 1.4 times, every other codec counts as hevc. The tooltip shows the factor. The label does not change which file is suggested. The bands and the factor are constants in `rank.js`. `bitrate-histogram.js` shows how a library spreads over them.
+Next to the bit rate, a label shows how it compares to the lean limit of the resolution, in five bands from "very low" to "very high". The limit scales with the pixel count, so the rating fits any resolution. h264 counts 1.4 times, every other codec counts as hevc. The tooltip shows the factor. The ranking uses the same scale (see rule 6 below). The bands and the factor are constants in `rank.js`. `bitrate-histogram.js` shows how a library spreads over them.
 
 ## Name and folder of the kept file
 
@@ -66,13 +66,14 @@ Next to the native warning "Missing phashes for N scenes" a button starts Stash'
 
 Rules run in order. Each rule keeps the best files and the next rule decides between the rest.
 
-1. The longer file (2 seconds tolerance, same as `video`).
-2. A file with audio.
-3. The higher short side. A group with both a 720p and a 1080p file needs a choice: no file is suggested, and each row has a plain "Keep this" button. A file with a short side above 1080 loses to a file at or under 1080 (the copy that `video shrink` made). If every file is above 1080, no file is suggested.
-4. The higher frame rate, counted up to 30 fps (same cap as `video shrink`).
-5. The higher bitrate, counted up to the lean limit of `video` (350 kb/s at 720p, scaled by pixel count).
-6. The smaller file.
-7. The older file, then the lower file ID.
+1. A file that exists on the disk (see "Files missing on disk").
+2. The longer file (2 seconds tolerance, same as `video`).
+3. A file with audio.
+4. The higher short side. A group with both a 720p and a 1080p file needs a choice: no file is suggested, and each row has a plain "Keep this" button. A file with a short side above 1080 loses to a file at or under 1080 (the copy that `video shrink` made). If every file is above 1080, no file is suggested.
+5. The higher frame rate, counted up to 30 fps (same cap as `video shrink`).
+6. The higher bitrate, counted up to the bottom of the "ok" band: 2.5 times the lean limit of `video` (350 kb/s at 720p, scaled by pixel count), after the codec factor. A file rated "low" never beats a file rated "ok" because it is smaller.
+7. The smaller file.
+8. The older file, then the lower file ID.
 
 ## Metadata
 

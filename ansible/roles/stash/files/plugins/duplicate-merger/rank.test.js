@@ -53,11 +53,26 @@ test('frame rate above 30 is a tie; 24 loses to 30', () => {
   assert.equal(run([c, d]).keeper.file.id, d.id);
 });
 
-test('bitrate counts up to the lean limit, then size decides', () => {
+// The cap is the bottom of the "ok" band: 2.5 times the lean limit, so 875 kb/s for hevc at 720p.
+test('bitrate counts up to the ok band, then size decides', () => {
   const a = file({ bit_rate: 200000, size: 1e6 }), b = file({ bit_rate: 500000, size: 9e8 });
   assert.equal(run([a, b]).keeper.file.id, b.id); // 200k is starved
-  const c = file({ bit_rate: 400000, size: 1e8 }), d = file({ bit_rate: 800000, size: 9e8 });
-  assert.equal(run([c, d]).keeper.file.id, c.id); // both enough: smaller wins
+  const c = file({ bit_rate: 1000000, size: 1e8 }), d = file({ bit_rate: 2000000, size: 9e8 });
+  assert.equal(run([c, d]).keeper.file.id, c.id); // both ok: smaller wins
+});
+
+test('a file rated low loses to a file rated ok, also when the ok file is larger', () => {
+  const low = file({ bit_rate: 700000, size: 1e6 }), ok = file({ bit_rate: 1200000, size: 9e8 });
+  assert.equal(run([low, ok]).keeper.file.id, ok.id);
+});
+
+test('the codec factor applies before the cap: h264 needs more bits for the same rating', () => {
+  const h264 = file({ video_codec: 'h264', bit_rate: 1000000, size: 1e6 }); // 714k after the factor
+  const hevc = file({ video_codec: 'hevc', bit_rate: 800000, size: 9e8 });
+  assert.equal(run([h264, hevc]).keeper.file.id, hevc.id);
+  const h264big = file({ video_codec: 'h264', bit_rate: 1500000, size: 9e8 }); // 1071k after the factor: capped
+  const hevcok = file({ video_codec: 'hevc', bit_rate: 900000, size: 1e6 }); // capped too
+  assert.equal(run([h264big, hevcok]).keeper.file.id, hevcok.id); // both ok: smaller wins
 });
 
 test('last tiebreakers: older, then lower id', () => {
@@ -174,4 +189,9 @@ test('a group where every file is missing needs a human', () => {
 test('a file with no missing flag counts as present', () => {
   const r = run([file({ width: 854, height: 480 }), file({})]);
   assert.ok(!r.trail.includes('exists on disk'));
+});
+
+test('a file without dimensions or bit rate does not break the bitrate rule', () => {
+  const a = file({ width: 0, height: 0, bit_rate: 0 }), b = file({});
+  assert.ok(run([a, b]).keeper);
 });
