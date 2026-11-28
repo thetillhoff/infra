@@ -193,6 +193,24 @@
       preview) };
   }
 
+  // Hides a resolved group. The native table puts a separator row between groups, so a separator stays
+  // only where a visible group lies before and after it, and only the first one of a run.
+  function hideGroup(group) {
+    group.rows.forEach((tr) => (tr.dataset.dmDone = '1'));
+    let pending = null;
+    let seenGroup = false;
+    for (const tr of group.rows[0].parentElement.children) {
+      if (tr.classList.contains('separator')) {
+        tr.dataset.dmDone = '1';
+        pending ||= tr;
+      } else if (!tr.dataset.dmDone) {
+        if (seenGroup && pending) delete pending.dataset.dmDone;
+        seenGroup = true;
+        pending = null;
+      }
+    }
+  }
+
   // ---- confirm dialog -------------------------------------------------------------------------
   function openModal(group, scenes, keepFileId) {
     const auto = pickKeeper(scenes);
@@ -224,12 +242,12 @@
       try {
         const plan = buildPlan(scenes, keeper, losers, conflicts, choices, mv.choice);
         await runPlan(plan, gql, (m) => (log.textContent += m + '\n'), false);
-        group.rows.forEach((tr) => (tr.dataset.dmDone = '1'));
+        hideGroup(group);
         scenes.forEach((s) => cache.delete(s.id));
         close();
       } catch (e) {
         log.textContent += `ERROR: ${e.message}\n`;
-        if (e.partial) group.rows.forEach((tr) => (tr.dataset.dmDone = '1')); // the merge is done, only the move failed
+        if (e.partial) hideGroup(group); // the merge is done, only the move failed
         else run.disabled = false; // a failed run stopped before any delete, so it can be retried
       }
     };
