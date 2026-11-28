@@ -158,7 +158,38 @@
       return write({ [FIELDS[field].input]: scene[field].map((x) => x.id).filter((x) => x !== id) });
     }
 
-    return { start, current: () => scene, position: () => ({ index: pos, total: ids.length }), load, decide, skip, back, addItem, removeItem, stagedTotal: () => staged };
+    async function listStaged() {
+      const id = await tagId(TO_DELETE);
+      if (!id) return [];
+      return (await gql(Q.staged, { scene_filter: { tags: { value: [id], modifier: 'INCLUDES' } } })).findScenes.scenes;
+    }
+
+    // Reads the scene fresh: its tags may have changed since the page cached it.
+    async function unstage(sceneId) {
+      const id = await tagId(TO_DELETE);
+      const s = (await gql(Q.scene, { id: sceneId })).findScene;
+      cache.delete(sceneId);
+      await gql(Q.update, { input: { id: sceneId, tag_ids: s.tags.map((t) => t.id).filter((t) => t !== id) } });
+    }
+
+    async function destroyStaged(onProgress) {
+      const list = await listStaged();
+      const result = { deleted: [], failed: [] };
+      for (const [i, s] of list.entries()) {
+        let error;
+        try {
+          await gql(Q.destroy, { input: { id: s.id, delete_file: true, delete_generated: true } });
+          result.deleted.push(s.id);
+        } catch (e) {
+          error = e.message;
+          result.failed.push({ id: s.id, error });
+        }
+        onProgress({ done: i + 1, total: list.length, id: s.id, error });
+      }
+      return result;
+    }
+
+    return { start, listStaged, unstage, destroyStaged, current: () => scene, position: () => ({ index: pos, total: ids.length }), load, decide, skip, back, addItem, removeItem, stagedTotal: () => staged };
   }
 
   const api = { Q, QUEUE_FILTER, createReview, BAD_QUALITY, TO_DELETE };

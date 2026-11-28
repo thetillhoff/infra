@@ -34,7 +34,7 @@ test('start with an empty queue returns 0', async () => {
 
 
 // In-memory Stash: enough of the API for the review logic. Calls are recorded by Q name.
-function fakeStash({ scenes, tags = [], performers = [], studios = [], failUpdate = false } = {}) {
+function fakeStash({ scenes, tags = [], performers = [], studios = [], failUpdate = false, failDestroy = [] } = {}) {
   const db = { tags: [...tags], performers: [...performers], studios: [...studios] };
   const store = new Map(scenes.map((s) => [s.id, JSON.parse(JSON.stringify(s))]));
   const calls = [];
@@ -51,6 +51,12 @@ function fakeStash({ scenes, tags = [], performers = [], studios = [], failUpdat
     tagCreate: create(db.tags, 'tagCreate'),
     performerCreate: create(db.performers, 'performerCreate'),
     studioCreate: create(db.studios, 'studioCreate'),
+    staged: (v) => ({ findScenes: { scenes: [...store.values()].filter((x) => x.tags.some((t) => t.id === v.scene_filter.tags.value[0])) } }),
+    destroy: (v) => {
+      if (failDestroy.includes(v.input.id)) throw new Error('disk busy');
+      store.delete(v.input.id);
+      return { sceneDestroy: true };
+    },
     update: (v) => {
       if (failUpdate) throw new Error('boom');
       const s = store.get(v.input.id);
@@ -199,4 +205,45 @@ test('removeItem drops one tag and keeps the others', async () => {
   const st = three(); const r = createReview(st.gql); await r.start();
   const s = await r.removeItem('tags', '2');
   assert.deepStrictEqual(s.tags, []);
+});
+
+const TD = { id: '9', name: 'to-delete' };
+const stagedStash = (extra) => fakeStash({ scenes: [scene('1', { tags: [TD, BQ] }), scene('2'), scene('3', { tags: [TD] })], tags: [BQ, TD], ...extra });
+
+test('listStaged returns the scenes with the to-delete tag', async () => {
+  const r = createReview(stagedStash().gql);
+  assert.deepStrictEqual((await r.listStaged()).map((x) => x.id), ['1', '3']);
+});
+
+test('listStaged is empty when the tag does not exist', async () => {
+  const r = createReview(three().gql);
+  assert.deepStrictEqual(await r.listStaged(), []);
+});
+
+test('unstage removes only to-delete and keeps other tags', async () => {
+  const st = stagedStash(); const r = createReview(st.gql);
+  await r.unstage('1');
+  assert.deepStrictEqual(st.store.get('1').tags, [BQ]);
+});
+
+test('destroyStaged calls sceneDestroy with delete_file and delete_generated, one scene after the other', async () => {
+  const st = stagedStash(); const r = createReview(st.gql);
+  const res = await r.destroyStaged(() => {});
+  const inputs = st.calls.filter(([n]) => n === 'destroy').map(([, v]) => v.input);
+  assert.deepStrictEqual(inputs, [{ id: '1', delete_file: true, delete_generated: true }, { id: '3', delete_file: true, delete_generated: true }]);
+  assert.deepStrictEqual(res, { deleted: ['1', '3'], failed: [] });
+});
+
+test('a failed scene keeps its tag, is listed with the message, and the next scene still runs', async () => {
+  const st = stagedStash({ failDestroy: ['1'] }); const r = createReview(st.gql);
+  const res = await r.destroyStaged(() => {});
+  assert.deepStrictEqual(res, { deleted: ['3'], failed: [{ id: '1', error: 'disk busy' }] });
+  assert.ok(st.store.get('1').tags.some((t) => t.id === '9'));
+});
+
+test('onProgress is called once per scene with a rising done', async () => {
+  const r = createReview(stagedStash({ failDestroy: ['1'] }).gql);
+  const seen = [];
+  await r.destroyStaged((p) => seen.push([p.done, p.total, p.id, p.error]));
+  assert.deepStrictEqual(seen, [[1, 2, '1', 'disk busy'], [2, 2, '3', undefined]]);
 });
