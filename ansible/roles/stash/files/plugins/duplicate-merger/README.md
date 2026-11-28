@@ -16,6 +16,10 @@ For one group, in this order. A failed step stops the run before any delete.
 5. `deleteFiles` deletes the other files from disk.
 6. `moveFiles` renames or moves the kept file, only if you chose it (see below). A failure here does not undo steps 1 to 5. The dialog reports it and does not retry.
 
+## Bit rate rating
+
+Next to the bit rate, a label shows how it compares to the lean limit of the resolution, in five bands from "very low" to "very high". The limit scales with the pixel count, so the rating fits any resolution. h264 counts 1.4 times, every other codec counts as hevc. The tooltip shows the factor. The label does not change which file is suggested. The bands and the factor are constants in `rank.js`. `bitrate-histogram.js` shows how a library spreads over them.
+
 ## Name and folder of the kept file
 
 When the files of a group differ in name or folder, both dialogs show two lists. "Name" can take the name of any other file, with the extension of the kept file. "Folder" can move the kept file into the folder of any other file. A line shows the final path. The move runs after the delete, so the name and the folder of a deleted file are free. Stash rejects a move onto a path that exists.

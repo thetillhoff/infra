@@ -98,3 +98,17 @@ test('only files above 1080 still need a human', () => {
   const r = run([file({ width: 3840, height: 2160 }), file({ width: 2560, height: 1440 })]);
   assert.ok(r.manual);
 });
+
+test('bitrate band is relative to the resolution and the codec', () => {
+  const { bitrateBand } = require('./rank.js');
+  const hevc720 = (kbps, o) => file({ width: 1280, height: 720, bit_rate: kbps * 1000, video_codec: 'hevc', ...o });
+  assert.equal(bitrateBand(hevc720(930)), 'ok'); // 2.7x the limit
+  assert.equal(bitrateBand(hevc720(200)), 'very low');
+  assert.equal(bitrateBand(hevc720(2360)), 'high');
+  assert.equal(bitrateBand(hevc720(5000)), 'very high');
+  assert.equal(bitrateBand(hevc720(1450, { video_codec: 'h264' })), 'ok'); // 4.1x raw, 3x after the codec factor
+  assert.equal(bitrateBand(hevc720(2300, { video_codec: 'h264' })), 'ok'); // 6.6x raw, 4.7x after the factor
+  assert.equal(bitrateBand(hevc720(2300, { video_codec: 'mpeg4' })), 'high'); // other codecs count as hevc
+  assert.equal(bitrateBand(file({ width: 3222, height: 1660, bit_rate: 60.8e6, video_codec: 'h264' })), 'very high');
+  assert.equal(bitrateBand(file({ bit_rate: 0 })), null);
+});

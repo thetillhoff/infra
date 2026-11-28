@@ -1,10 +1,9 @@
-// Read-only: prints how the bitrate of every file in Stash compares to the lean limit, per codec.
+// Read-only: prints how the bitrate of every file in Stash compares to the lean limit, per codec,
+// with the bands and the codec factor of rank.js.
 // Usage: STASH_URL=http://host:9999 STASH_API_KEY=... [PATH_FROM=/data PATH_TO=/mnt/videos] node bitrate-histogram.js
 // With PATH_FROM and PATH_TO a file counts only if it exists under the mapped path on this machine.
 const fs = require('fs');
-const { leanBps } = require('./rank.js');
-
-const BANDS = [['very low', 0.5], ['low', 1], ['ok', 3], ['high', 8], ['very high', Infinity]];
+const { bitrateRatio, BANDS } = require('./rank.js');
 const url = process.env.STASH_URL;
 if (!url) { console.error('Set STASH_URL (and STASH_API_KEY if Stash needs one).'); process.exit(1); }
 
@@ -22,13 +21,13 @@ const pct = (xs, p) => xs[Math.min(xs.length - 1, Math.floor((p / 100) * xs.leng
     if (!f.bit_rate || !f.width) continue;
     if (from && !fs.existsSync(to + f.path.slice(from.length))) { missing++; continue; }
     const codec = ['h264', 'hevc'].includes(f.video_codec) ? f.video_codec : 'other';
-    (byCodec[codec] ||= []).push(f.bit_rate / leanBps(f));
+    (byCodec[codec] ||= []).push(bitrateRatio(f));
   }
   if (from) console.log(`skipped ${missing} files that Stash lists but this machine does not find`);
   for (const [codec, xs] of Object.entries(byCodec)) {
     xs.sort((a, b) => a - b);
     console.log(`\n${codec}: ${xs.length} files`);
-    console.log('  ratio to the lean limit, percentiles:', [5, 25, 50, 75, 95].map((p) => `p${p}=${pct(xs, p).toFixed(2)}`).join(' '));
+    console.log('  ratio to the lean limit (after the codec factor), percentiles:', [5, 25, 50, 75, 95].map((p) => `p${p}=${pct(xs, p).toFixed(2)}`).join(' '));
     let lo = 0;
     for (const [name, hi] of BANDS) {
       const n = xs.filter((x) => x >= lo && x < hi).length;
