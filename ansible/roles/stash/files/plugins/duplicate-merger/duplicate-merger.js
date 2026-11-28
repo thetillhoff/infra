@@ -43,7 +43,11 @@
     .dm-modal .dm-del { color: #ff8a8a; }
     .dm-modal .dm-manual { color: #f0ad4e; }
     .dm-modal label { display: block; }
-    .dm-modal select { font-family: SFMono-Regular, Menlo, Consolas, monospace; display: inline-block; width: auto; max-width: 100%; margin-left: .5rem; }
+    .dm-opts { margin: .25rem 0 .75rem; }
+    .dm-opts label { display: flex; gap: .6rem; align-items: baseline; margin: 0; padding: .2rem .5rem; border-radius: 3px; cursor: pointer; font-family: SFMono-Regular, Menlo, Consolas, monospace; word-break: break-all; }
+    .dm-opts label:hover { background: rgba(255, 255, 255, .08); }
+    .dm-opts label.dm-opt-sel { background: rgba(19, 124, 189, .4); }
+    .dm-opt-title { margin-top: .5rem; }
   ` }));
 
   // Rating of the bitrate against the lean limit of the resolution and the codec. The text is
@@ -225,9 +229,21 @@
       const m = moveInput(keep, choice.nameFrom, choice.folderFrom);
       preview.textContent = `The kept file ends up at ${m ? `${m.destination_folder}/${m.destination_basename || keep.basename}` : keep.path}`;
     };
-    const pick = (label, stay, opts, text, field) => el('label', {}, `${label} `,
-      el('select', { className: 'btn-secondary form-control', onchange: (e) => { choice[field] = opts[e.target.value]; show(); } },
-        el('option', { value: '', textContent: stay }), opts.map((f, i) => el('option', { value: String(i), textContent: text(f) }))));
+    // All options show below each other. The first is the kept file as it is and is selected at the start.
+    let uid = 0;
+    const pick = (label, stay, opts, text, field) => {
+      const group = `dm-${field}-${++uid}`;
+      const rows = [{ value: undefined, text: stay }, ...opts.map((f) => ({ value: f, text: text(f) }))];
+      const list = el('div', { className: 'dm-opts' });
+      list.setAttribute('role', 'radiogroup');
+      list.setAttribute('aria-label', label);
+      const labels = rows.map((r, i) => {
+        const input = el('input', { type: 'radio', name: group, checked: i === 0, onchange: () => { choice[field] = r.value; labels.forEach((l, j) => l.classList.toggle('dm-opt-sel', j === i)); show(); } });
+        return el('label', { className: i === 0 ? 'dm-opt-sel' : '' }, input, el('span', { textContent: r.text }));
+      });
+      labels.forEach((l) => list.append(l));
+      return el('div', {}, el('div', { className: 'dm-opt-title', textContent: label }), list);
+    };
     show();
     return { choice, node: el('div', {}, el('h5', { textContent: 'Name and folder of the kept file' }),
       // The first option is the kept file as it is. The others show the value the file would get.
