@@ -111,7 +111,7 @@
     return [...new Set(scenes.flatMap((s) => idsOf(s[field])))];
   }
 
-  const api = { pickKeeper, findConflicts, unionIds, targetSide, shortSide };
+  const api = { pickKeeper, findConflicts, unionIds, targetSide, shortSide, leanBps };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.DupRank = api;
 })(typeof window !== 'undefined' ? window : globalThis);
