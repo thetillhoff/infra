@@ -125,12 +125,21 @@
   }
 
   // A scene that holds several files (made by the native Merge): keep one file, delete the rest.
+  // It reads the scene again first, so a run that repeats an earlier one (or works on a stale page)
+  // deletes only the files that still exist and never fails on a record that is gone.
   async function runCleanup(scene, keepFileId, gql, log, move = {}) {
-    const deleteIds = scene.files.map((f) => f.id).filter((id) => id !== keepFileId);
-    log(`run primary file ${keepFileId}`);
-    await gql(Q.update, { input: { id: scene.id, primary_file_id: keepFileId } });
-    log(`run deleteFiles ${deleteIds.join(',')}`);
-    await gql(Q.deleteFiles, { ids: deleteIds });
+    const fresh = (await gql(Q.scenes, { ids: [scene.id] })).findScenes.scenes[0];
+    const have = (fresh?.files || []).map((f) => f.id);
+    if (!have.includes(keepFileId)) throw new Error('The file to keep is not in this scene any more. Reload the page.');
+    const deleteIds = scene.files.map((f) => f.id).filter((id) => id !== keepFileId && have.includes(id));
+    if (have[0] !== keepFileId) {
+      log(`run primary file ${keepFileId}`);
+      await gql(Q.update, { input: { id: scene.id, primary_file_id: keepFileId } });
+    }
+    if (deleteIds.length) {
+      log(`run deleteFiles ${deleteIds.join(',')}`);
+      await gql(Q.deleteFiles, { ids: deleteIds });
+    }
     const input = moveInput(scene.files.find((f) => f.id === keepFileId), move.nameFrom, move.folderFrom);
     if (input) await runMove(input, gql, log);
     log('done');

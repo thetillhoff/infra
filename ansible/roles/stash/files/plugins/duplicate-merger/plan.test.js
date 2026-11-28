@@ -74,10 +74,22 @@ test('the keeper file can never be in the delete list', () => {
   assert.throws(() => buildPlan(scenes, r.keeper, [...r.losers, r.keeper], conflicts), /keeper file/);
 });
 
+// Answers the fresh read of runCleanup with the files that still exist (default: all) and records the other calls.
+function cleanupGql(scene, present = scene.files.map((x) => x.id)) {
+  const calls = [];
+  const gql = async (q, v) => {
+    const name = Object.entries(Q).find(([, s]) => s === q)[0];
+    if (name === 'scenes') return { findScenes: { scenes: [{ ...scene, files: scene.files.filter((x) => present.includes(x.id)) }] } };
+    calls.push([name, v]);
+    return {};
+  };
+  return { gql, calls };
+}
+
 test('cleanup: the chosen file becomes primary and the other files are deleted', async () => {
   const one = sc('1', [f('10'), f('11', { width: 854, height: 480 }), f('12')]);
   const { runCleanup } = require('./plan.js');
-  const { gql, calls } = fakeGql();
+  const { gql, calls } = cleanupGql(one);
   await runCleanup(one, '11', gql, () => {});
   assert.deepEqual(calls.map((c) => c[0]), ['update', 'deleteFiles']);
   assert.deepEqual(calls[0][1].input, { id: '1', primary_file_id: '11' });
@@ -99,8 +111,9 @@ test('move: the name and the folder come from the chosen files, the extension st
 test('cleanup: the move runs after the delete', async () => {
   const keep = named('11', '/data/dump/b.mp4'), lq = named('10', '/data/structured/a.mp4');
   const { runCleanup } = require('./plan.js');
-  const { gql, calls } = fakeGql();
-  await runCleanup(sc('1', [lq, keep]), '11', gql, () => {}, { nameFrom: lq, folderFrom: lq });
+  const scene = sc('1', [lq, keep]);
+  const { gql, calls } = cleanupGql(scene);
+  await runCleanup(scene, '11', gql, () => {}, { nameFrom: lq, folderFrom: lq });
   assert.deepEqual(calls.map((c) => c[0]), ['update', 'deleteFiles', 'move']);
   assert.deepEqual(calls[2][1].input, { ids: ['11'], destination_basename: 'a.mp4', destination_folder: '/data/structured' });
 });
@@ -108,8 +121,37 @@ test('cleanup: the move runs after the delete', async () => {
 test('a failed move is reported as partial, after the merge and delete', async () => {
   const keep = named('11', '/data/dump/b.mp4'), lq = named('10', '/data/structured/a.mp4');
   const { runCleanup, Q: Qs } = require('./plan.js');
-  const gql = async (q) => { if (q === Qs.move) throw new Error('exists'); return {}; };
-  await assert.rejects(runCleanup(sc('1', [lq, keep]), '11', gql, () => {}, { nameFrom: lq }), (e) => e.partial && /only the move failed: exists/.test(e.message));
+  const scene = sc('1', [lq, keep]);
+  const inner = cleanupGql(scene).gql;
+  const gql = async (q, v) => { if (q === Qs.move) throw new Error('exists'); return inner(q, v); };
+  await assert.rejects(runCleanup(scene, '11', gql, () => {}, { nameFrom: lq }), (e) => e.partial && /only the move failed: exists/.test(e.message));
+});
+
+test('cleanup: a file that is already gone is not deleted again, and the move still runs', async () => {
+  const keep = named('11', '/data/dump/b.mp4'), lq = named('10', '/data/structured/a.mp4'), other = named('12', '/data/x/c.mp4');
+  const { runCleanup } = require('./plan.js');
+  const scene = sc('1', [lq, keep, other]);
+  const { gql, calls } = cleanupGql(scene, ['11', '12']); // file 10 was deleted by an earlier run
+  await runCleanup(scene, '11', gql, () => {}, { nameFrom: lq, folderFrom: lq });
+  assert.deepEqual(calls.map((c) => c[0]), ['deleteFiles', 'move']); // 11 is already the first (primary) file
+  assert.deepEqual(calls[0][1], { ids: ['12'] });
+});
+
+test('cleanup: with nothing left to delete the delete is skipped and the move still runs', async () => {
+  const keep = named('11', '/data/dump/b.mp4'), lq = named('10', '/data/structured/a.mp4');
+  const { runCleanup } = require('./plan.js');
+  const scene = sc('1', [lq, keep]);
+  const { gql, calls } = cleanupGql(scene, ['11']);
+  await runCleanup(scene, '11', gql, () => {}, { nameFrom: lq });
+  assert.deepEqual(calls.map((c) => c[0]), ['move']); // 11 is already the only (primary) file
+});
+
+test('cleanup: a file that is not in the scene any more is refused before any write', async () => {
+  const { runCleanup } = require('./plan.js');
+  const scene = sc('1', [f('10'), f('11')]);
+  const { gql, calls } = cleanupGql(scene, ['10']);
+  await assert.rejects(runCleanup(scene, '11', gql, () => {}), /not in this scene any more/);
+  assert.equal(calls.length, 0);
 });
 
 // ---- split: move files out of a scene into a new one ----
