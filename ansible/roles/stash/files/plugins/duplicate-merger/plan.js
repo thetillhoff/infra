@@ -24,6 +24,7 @@
     move: `mutation ($input: MoveFilesInput!) { moveFiles(input: $input) }`,
     create: `mutation ($input: SceneCreateInput!) { sceneCreate(input: $input) { id } }`,
     assign: `mutation ($input: AssignSceneFileInput!) { sceneAssignFile(input: $input) }`,
+    fileAt: `query ($path: String) { findFile(path: $path) { id path } }`,
     prune: `mutation ($d: String, $folders: Map) { runPluginTask(plugin_id: "empty-folders", task_name: "Remove empty folders", description: $d, args_map: { folders: $folders }) }`,
   };
 
@@ -104,6 +105,7 @@
       update: input,
       mergeSources: others.map((s) => s.id),
       keepFileId: keeper.file.id,
+      keeperBasename: keeper.file.basename,
       deleteIds: gone.map((l) => l.file.id),
       deleteFolders: uniq(gone.map((l) => dirOf(l.file.path))),
       keeperFolder: dirOf(keeper.file.path),
@@ -114,6 +116,21 @@
 
   // The file that stays must be on the disk: a delete of the other files then leaves no copy. Only an
   // "ok" answer of `probe` passes, so an unknown answer also stops. Call it after the keeper is primary.
+  // The path that a move would take, when another file of Stash holds it already; else null. A file that
+  // this run deletes does not count: its name is free by the time of the move. Stash answers a free path with an error.
+  async function targetTaken(keep, input, deleteIds, gql) {
+    if (!input) return null;
+    const path = `${input.destination_folder}/${input.destination_basename ?? keep.basename}`;
+    let other;
+    try { other = (await gql(Q.fileAt, { path })).findFile; } catch (e) { if (/file not found/.test(e.message)) return null; throw e; }
+    return other && other.id !== keep.id && !deleteIds.includes(other.id) ? path : null;
+  }
+
+  async function assertTargetFree(keep, input, deleteIds, gql) {
+    const path = await targetTaken(keep, input, deleteIds, gql);
+    if (path) throw new Error(`nothing was changed: a file with the target name exists: ${path}`);
+  }
+
   // On a failure the old primary file comes back, so the scene still plays.
   async function assertKeeperOnDisk(sceneId, gql, probe, oldPrimaryId, keepFileId, log) {
     const fresh = (await gql(Q.scenes, { ids: [sceneId] })).findScenes.scenes[0];
@@ -138,6 +155,7 @@
       log(`${dry ? '[dry run] would run' : 'run'} ${label} ${JSON.stringify(v)}`);
       return dry ? null : gql(q, v);
     };
+    if (!dry) await assertTargetFree({ id: plan.keepFileId, basename: plan.keeperBasename }, plan.move, plan.deleteIds, gql);
     await call('sceneUpdate (combine metadata)', Q.update, { input: plan.update });
     if (!dry) {
       const d = (await gql(Q.scenes, { ids: [plan.dest.id] })).findScenes.scenes[0];
@@ -178,6 +196,9 @@
     const have = (fresh?.files || []).map((f) => f.id);
     if (!have.includes(keepFileId)) throw new Error('The file to keep is not in this scene any more. Reload the page.');
     const deleteIds = scene.files.map((f) => f.id).filter((id) => id !== keepFileId && have.includes(id));
+    const keep = scene.files.find((f) => f.id === keepFileId);
+    const input = moveInput(keep, move.nameFrom, move.folderFrom);
+    await assertTargetFree(keep, input, deleteIds, gql);
     if (have[0] !== keepFileId) {
       log(`run primary file ${keepFileId}`);
       await gql(Q.update, { input: { id: scene.id, primary_file_id: keepFileId } });
@@ -191,8 +212,6 @@
         await gql(Q.deleteFiles, { ids: deleteIds });
         folders.push(...scene.files.filter((f) => deleteIds.includes(f.id)).map((f) => dirOf(f.path)));
       }
-      const keep = scene.files.find((f) => f.id === keepFileId);
-      const input = moveInput(keep, move.nameFrom, move.folderFrom);
       if (input) {
         await runMove(input, gql, log);
         folders.push(dirOf(keep.path)); // the kept file left its old folder
@@ -233,7 +252,7 @@
     return id;
   }
 
-  const api = { Q, buildPlan, runPlan, runCleanup, runSplit, moveInput };
+  const api = { Q, buildPlan, runPlan, runCleanup, runSplit, moveInput, targetTaken };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.DupPlan = api;
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -5,7 +5,7 @@
   'use strict';
 
   const { pickKeeper, findConflicts, bitrateBand, bandWithoutCodec, bitrateRatio, fileSimilarity, totalSize, sortBySize } = window.DupRank;
-  const { Q, buildPlan, runPlan, runCleanup, runSplit, moveInput } = window.DupPlan;
+  const { Q, buildPlan, runPlan, runCleanup, runSplit, moveInput, targetTaken } = window.DupPlan;
   const ROOT = '#scene-duplicate-checker';
   const cache = new Map(); // scene id -> scene
   const el = (tag, props = {}, ...kids) => {
@@ -240,7 +240,8 @@
   // ---- name and folder of the kept file: both can come from any other file of the group ---------
   const dirOf = (p) => p.slice(0, p.lastIndexOf('/'));
   const stemOf = (b) => b.replace(/\.[^.]*$/, '');
-  function moveUi(keep, others) {
+  // `setBlocked(true)` is called when a file of Stash already has the path where the kept file would end up.
+  function moveUi(keep, others, setBlocked) {
     const choice = {};
     const keepExt = keep.basename.slice(stemOf(keep.basename).length);
     const distinct = (key) => [...new Map(others.map((f) => [key(f), f])).values()];
@@ -248,9 +249,17 @@
     const dirs = distinct((f) => dirOf(f.path)).filter((f) => dirOf(f.path) !== dirOf(keep.path));
     if (!names.length && !dirs.length) return { node: '', choice };
     const preview = el('div', { className: 'dm-badge' });
+    const warn = el('div', { className: 'dm-manual' });
+    let checks = 0;
     const show = () => {
       const m = moveInput(keep, choice.nameFrom, choice.folderFrom);
       preview.textContent = `The kept file ends up at ${m ? `${m.destination_folder}/${m.destination_basename || keep.basename}` : keep.path}`;
+      const seq = ++checks; // an answer for an older choice is ignored
+      targetTaken(keep, m, others.map((f) => f.id), gql).then((path) => {
+        if (seq !== checks) return;
+        warn.textContent = path ? `A file already has this name: ${path}. Choose another name or folder.` : '';
+        setBlocked(!!path);
+      }).catch((e) => console.error('duplicate-merger: the check of the target name failed', e)); // the run checks again before it writes
     };
     // All options show below each other. The first is the kept file as it is and is selected at the start.
     let uid = 0;
@@ -272,7 +281,7 @@
       // The first option is the kept file as it is. The others show the value the file would get.
       names.length ? pick('Name', keep.basename, names, (f) => stemOf(f.basename) + keepExt, 'nameFrom') : '',
       dirs.length ? pick('Folder', dirOf(keep.path), dirs, (f) => dirOf(f.path), 'folderFrom') : '',
-      preview) };
+      preview, warn) };
   }
 
   // Hides a resolved group. The native table puts a separator row between groups, so a separator stays
@@ -301,15 +310,17 @@
     const losers = all.filter((c) => c.file.id !== keeper.file.id);
     const conflicts = findConflicts(keeper.scene, scenes.filter((s) => s.id !== keeper.scene.id));
     const choices = {};
-    const mv = moveUi(keeper.file, losers.map((c) => c.file));
+    let blocked = false;
+    const mv = moveUi(keeper.file, losers.map((c) => c.file), (b) => { blocked = b; refresh(); });
 
     const close = () => overlay.remove();
     const log = el('pre', { textContent: '' });
     const review = el('input', { type: 'checkbox' });
     const run = el('button', { className: 'btn btn-danger', textContent: 'Merge and delete the others' });
     const needReview = conflicts.length; // picking the file is the choice for a 720p/1080p group
-    run.disabled = !!needReview;
-    review.onchange = () => (run.disabled = !review.checked);
+    const refresh = () => { run.disabled = blocked || (!!needReview && !review.checked); };
+    refresh();
+    review.onchange = refresh;
 
     const conflictUi = conflicts.map((c) => {
       if (c.field === 'performers') return el('div', {}, el('b', { textContent: 'performers differ - all of them are kept: ' }), c.values.map((v) => `scene ${v.scene}: ${v.value}; `).join(''));
@@ -330,7 +341,7 @@
       } catch (e) {
         log.textContent += `ERROR: ${e.message}\n`;
         if (e.partial) hideGroup(group); // the merge is done, only the move failed
-        else run.disabled = false; // a failed run stopped before any delete, so it can be retried
+        else refresh(); // a failed run stopped before any delete, so it can be retried
       }
     };
 
@@ -354,7 +365,8 @@
   function openCleanupModal(scene, keepFileId) {
     const keep = scene.files.find((f) => f.id === keepFileId);
     const log = el('pre', { textContent: '' });
-    const mv = moveUi(keep, scene.files.filter((f) => f.id !== keepFileId));
+    let blocked = false;
+    const mv = moveUi(keep, scene.files.filter((f) => f.id !== keepFileId), (b) => { blocked = b; run.disabled = b; });
     const run = el('button', { className: 'btn btn-danger', textContent: 'Delete the others' });
     run.onclick = async () => {
       run.disabled = true;
@@ -365,7 +377,7 @@
         overlay.remove();
       } catch (e) {
         log.textContent += `ERROR: ${e.message}\n`;
-        if (!e.partial) run.disabled = false;
+        if (!e.partial) run.disabled = blocked;
       }
     };
     const overlay = el('div', { className: 'dm-overlay' }, el('div', { className: 'dm-modal' },
