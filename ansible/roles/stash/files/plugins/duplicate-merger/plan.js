@@ -138,14 +138,22 @@
       await call('sceneMerge (history, markers, files)', Q.merge, { input: { source: plan.mergeSources, destination: plan.dest.id, play_history: true, o_history: true } });
     await call('sceneUpdate (primary file)', Q.update, { input: { id: plan.dest.id, primary_file_id: plan.keepFileId } });
     if (plan.deleteIds.length && !dry) await assertKeeperOnDisk(plan.dest.id, gql, probe);
-    if (plan.deleteIds.length) await call('deleteFiles (from disk)', Q.deleteFiles, { ids: plan.deleteIds });
-    if (!dry) await pruneFolders(plan.deleteFolders, gql, log);
-    if (plan.move) {
-      if (dry) log(`[dry run] would run moveFiles ${JSON.stringify(plan.move)}`);
-      else {
-        await runMove(plan.move, gql, log);
-        await pruneFolders([plan.keeperFolder], gql, log); // the kept file left its old folder
+    // Empty folders go last, also after a failed move: the kept file may move into the folder of a deleted file.
+    const folders = [];
+    try {
+      if (plan.deleteIds.length) {
+        await call('deleteFiles (from disk)', Q.deleteFiles, { ids: plan.deleteIds });
+        folders.push(...plan.deleteFolders);
       }
+      if (plan.move) {
+        if (dry) log(`[dry run] would run moveFiles ${JSON.stringify(plan.move)}`);
+        else {
+          await runMove(plan.move, gql, log);
+          folders.push(plan.keeperFolder); // the kept file left its old folder
+        }
+      }
+    } finally {
+      if (!dry) await pruneFolders(folders, gql, log);
     }
     log(dry ? 'dry run done, nothing changed' : 'done');
   }
@@ -162,17 +170,23 @@
       log(`run primary file ${keepFileId}`);
       await gql(Q.update, { input: { id: scene.id, primary_file_id: keepFileId } });
     }
-    if (deleteIds.length) {
-      await assertKeeperOnDisk(scene.id, gql, probe);
-      log(`run deleteFiles ${deleteIds.join(',')}`);
-      await gql(Q.deleteFiles, { ids: deleteIds });
-      await pruneFolders(scene.files.filter((f) => deleteIds.includes(f.id)).map((f) => dirOf(f.path)), gql, log);
-    }
-    const keep = scene.files.find((f) => f.id === keepFileId);
-    const input = moveInput(keep, move.nameFrom, move.folderFrom);
-    if (input) {
-      await runMove(input, gql, log);
-      await pruneFolders([dirOf(keep.path)], gql, log);
+    // Empty folders go last, also after a failed move: the kept file may move into the folder of a deleted file.
+    const folders = [];
+    try {
+      if (deleteIds.length) {
+        await assertKeeperOnDisk(scene.id, gql, probe);
+        log(`run deleteFiles ${deleteIds.join(',')}`);
+        await gql(Q.deleteFiles, { ids: deleteIds });
+        folders.push(...scene.files.filter((f) => deleteIds.includes(f.id)).map((f) => dirOf(f.path)));
+      }
+      const keep = scene.files.find((f) => f.id === keepFileId);
+      const input = moveInput(keep, move.nameFrom, move.folderFrom);
+      if (input) {
+        await runMove(input, gql, log);
+        folders.push(dirOf(keep.path)); // the kept file left its old folder
+      }
+    } finally {
+      await pruneFolders(folders, gql, log);
     }
     log('done');
   }
