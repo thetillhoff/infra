@@ -264,3 +264,22 @@ test('a failed move still removes the empty folders of the deleted files, but no
   await assert.rejects(runCleanup(scene, '11', gql, () => {}, { folderFrom: lq }, ok), /only the move failed/);
   assert.deepEqual(inner.calls.filter((c) => c[0] === 'prune').map((c) => c[1].folders), [['/data/structured']]);
 });
+
+test('cleanup: a keeper that cannot be read gives the old primary file back', async () => {
+  const { runCleanup } = require('./plan.js');
+  const scene = sc('1', [f('10'), f('11')]);
+  const { gql, calls } = cleanupGql(scene);
+  await assert.rejects(runCleanup(scene, '11', gql, () => {}, {}, async () => 'missing'), /The old primary file is back/);
+  assert.deepEqual(calls.filter((c) => c[0] === 'update').map((c) => c[1].input.primary_file_id), ['11', '10']);
+  assert.ok(!calls.some((c) => c[0] === 'deleteFiles'));
+});
+
+test('merge: a keeper that cannot be read gives the old primary file of the destination back', async () => {
+  const scenes = [sc('3', [f('30'), f('31')]), sc('4', [f('40')])];
+  const keeper = { scene: scenes[0], file: scenes[0].files[1] };
+  const losers = [{ scene: scenes[0], file: scenes[0].files[0] }, { scene: scenes[1], file: scenes[1].files[0] }];
+  const { gql, calls } = fakeGql();
+  await assert.rejects(runPlan(buildPlan(scenes, keeper, losers, []), gql, () => {}, false, async () => 'missing'), /The old primary file is back/);
+  assert.deepEqual(calls.filter((c) => c[0] === 'update' && c[1].input.primary_file_id).map((c) => c[1].input.primary_file_id), ['31', '30']);
+  assert.ok(!calls.some((c) => c[0] === 'deleteFiles'));
+});

@@ -114,10 +114,22 @@
 
   // The file that stays must be on the disk: a delete of the other files then leaves no copy. Only an
   // "ok" answer of `probe` passes, so an unknown answer also stops. Call it after the keeper is primary.
-  async function assertKeeperOnDisk(sceneId, gql, probe) {
+  // On a failure the old primary file comes back, so the scene still plays.
+  async function assertKeeperOnDisk(sceneId, gql, probe, oldPrimaryId, keepFileId, log) {
     const fresh = (await gql(Q.scenes, { ids: [sceneId] })).findScenes.scenes[0];
     const status = await probe(fresh);
-    if (status !== 'ok') throw new Error(`aborted before any delete: the file to keep could not be read from the disk (${status}). Nothing was deleted.`);
+    if (status === 'ok') return;
+    let restored = '';
+    if (oldPrimaryId && oldPrimaryId !== keepFileId) {
+      try {
+        await gql(Q.update, { input: { id: sceneId, primary_file_id: oldPrimaryId } });
+        restored = ' The old primary file is back.';
+        log(`run primary file ${oldPrimaryId} (restored)`);
+      } catch (e) { restored = ` The old primary file could not be restored: ${e.message}`; }
+    }
+    const e = new Error(`aborted before any delete: the file to keep could not be read from the disk (${status}). Nothing was deleted.${restored}`);
+    e.keeperUnreadable = true;
+    throw e;
   }
 
   // Runs the plan. Every mutation goes through `call`; with dry=true nothing is sent.
@@ -137,7 +149,7 @@
     if (plan.mergeSources.length)
       await call('sceneMerge (history, markers, files)', Q.merge, { input: { source: plan.mergeSources, destination: plan.dest.id, play_history: true, o_history: true } });
     await call('sceneUpdate (primary file)', Q.update, { input: { id: plan.dest.id, primary_file_id: plan.keepFileId } });
-    if (plan.deleteIds.length && !dry) await assertKeeperOnDisk(plan.dest.id, gql, probe);
+    if (plan.deleteIds.length && !dry) await assertKeeperOnDisk(plan.dest.id, gql, probe, plan.dest.files?.[0]?.id, plan.keepFileId, log);
     // Empty folders go last, also after a failed move: the kept file may move into the folder of a deleted file.
     const folders = [];
     try {
@@ -174,7 +186,7 @@
     const folders = [];
     try {
       if (deleteIds.length) {
-        await assertKeeperOnDisk(scene.id, gql, probe);
+        await assertKeeperOnDisk(scene.id, gql, probe, have[0], keepFileId, log);
         log(`run deleteFiles ${deleteIds.join(',')}`);
         await gql(Q.deleteFiles, { ids: deleteIds });
         folders.push(...scene.files.filter((f) => deleteIds.includes(f.id)).map((f) => dirOf(f.path)));
