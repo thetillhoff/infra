@@ -2,7 +2,7 @@
 
 A Stash UI plugin with two pages. Both change file names on disk with `moveFiles`. A file stays in its folder and keeps its extension.
 
-The navbar gets the links "Rename" and "Names".
+Settings, Tools, "Scene Tools" gets one button for each page, below the duplicate checker.
 
 ## /bulk-rename
 

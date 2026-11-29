@@ -185,21 +185,22 @@
   }
 
   // ---- registration -----------------------------------------------------------------------------------------
-  const PAGES = [['/bulk-rename', 'Rename', mountBulk], ['/name-sync', 'Names', mountSync]];
+  const PAGES = [['/bulk-rename', 'Bulk rename files', mountBulk], ['/name-sync', 'Scene title and file name sync', mountSync]];
 
-  // The plugin API has no navigation hook, so the links go into the navbar by DOM. React may redraw the bar, so they are added again when missing.
-  function addNavLinks() {
-    const nav = document.querySelector('.navbar-nav');
-    if (!nav) return;
+  // The plugin API has no hook for the settings page, so the buttons go into its "Scene Tools" card by DOM.
+  // React may redraw the page, so they are added again when missing.
+  function addToolButtons() {
+    const h1 = [...document.querySelectorAll('.setting-section > h1')].find((h) => h.textContent.trim() === 'Scene Tools');
+    const card = h1?.parentElement.querySelector('.card');
+    if (!card) return;
     for (const [path, label] of PAGES) {
-      if (nav.querySelector(`.br-nav[data-path="${path}"]`)) continue;
-      const box = el('div', { className: 'col-4 col-sm-3 col-md-2 col-lg-auto nav-link br-nav' },
-        el('a', { href: path, className: 'minimal p-4 p-xl-2 d-flex d-xl-inline-block flex-column justify-content-between align-items-center btn btn-primary', textContent: label }));
-      box.dataset.path = path;
-      nav.append(box);
+      if (card.querySelector(`[data-br-path="${path}"]`)) continue;
+      const row = el('div', { className: 'setting' }, el('div', {}, el('h3', {}, el('a', { href: path }, el('button', { type: 'button', className: 'btn btn-primary', textContent: label })))), el('div'));
+      row.dataset.brPath = path;
+      card.append(row);
     }
   }
-  new MutationObserver(addNavLinks).observe(document.body, { childList: true, subtree: true });
+  new MutationObserver(addToolButtons).observe(document.body, { childList: true, subtree: true });
 
   for (const [path, , mount] of PAGES) {
     let dispose = null;
