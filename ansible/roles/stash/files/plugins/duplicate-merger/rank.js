@@ -17,9 +17,20 @@
   const CODEC_FACTOR = { h264: 1.4 };
   const BANDS = [['very low', 1.5], ['low', 2.5], ['ok', 6], ['high', 12], ['very high', Infinity]];
   // The limit was measured at 30 fps. The bits per frame count, so a file at 60 fps needs twice the bits for the same rating.
-const fpsFactor = (f) => (f.frame_rate || LIMIT_FPS) / LIMIT_FPS;
-const bitrateRatio = (f) => (f.bit_rate || 0) / leanBps(f) / (CODEC_FACTOR[f.video_codec] || 1) / fpsFactor(f);
-  const bitrateBand = (f) => (f.bit_rate && shortSide(f) ? BANDS.find(([, hi]) => bitrateRatio(f) < hi)[0] : null);
+  const fpsFactor = (f) => (f.frame_rate || LIMIT_FPS) / LIMIT_FPS;
+  const codecFactor = (f) => CODEC_FACTOR[f.video_codec] || 1;
+  const bitrateRatio = (f) => (f.bit_rate || 0) / leanBps(f) / codecFactor(f) / fpsFactor(f);
+  const bandOf = (ratio) => BANDS.find(([, hi]) => ratio < hi)[0];
+  const bitrateBand = (f) => (f.bit_rate && shortSide(f) ? bandOf(bitrateRatio(f)) : null);
+  // The band the file would have without the codec factor, when only the codec keeps it below "ok". Else null.
+  const OK_BAND = 'ok';
+  const bandWithoutCodec = (f) => {
+    const band = bitrateBand(f);
+    if (!band || codecFactor(f) === 1) return null;
+    const plain = bandOf(bitrateRatio(f) * codecFactor(f));
+    const rank = (b) => BANDS.findIndex(([name]) => name === b);
+    return rank(band) < rank(OK_BAND) && rank(plain) >= rank(OK_BAND) ? plain : null;
+  };
   // More bits help only up to the bottom of the "ok" band, so the ranking and the rating agree.
   const OK_FROM = BANDS[1][1];
   const bitrateOf = (f) => (shortSide(f) ? Math.min(bitrateRatio(f), OK_FROM) : 0);
@@ -159,7 +170,7 @@ const bitrateRatio = (f) => (f.bit_rate || 0) / leanBps(f) / (CODEC_FACTOR[f.vid
   const totalSize = (scenes) => scenes.reduce((n, s) => n + (s.files || []).reduce((m, f) => m + (f.size || 0), 0), 0);
   const sortBySize = (list, sizeOf) => list.map((x, i) => ({ x, i, size: sizeOf(x) })).sort((a, b) => b.size - a.size || a.i - b.i).map((e) => e.x);
 
-  const api = { totalSize, sortBySize, phashDistance, fileSimilarity, pickKeeper, findConflicts, unionIds, targetSide, shortSide, leanBps, bitrateRatio, bitrateBand, BANDS };
+  const api = { totalSize, sortBySize, phashDistance, fileSimilarity, pickKeeper, findConflicts, unionIds, targetSide, shortSide, leanBps, bitrateRatio, bitrateBand, bandWithoutCodec, BANDS };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.DupRank = api;
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -4,7 +4,7 @@
 (function () {
   'use strict';
 
-  const { pickKeeper, findConflicts, bitrateBand, bitrateRatio, fileSimilarity, totalSize, sortBySize } = window.DupRank;
+  const { pickKeeper, findConflicts, bitrateBand, bandWithoutCodec, bitrateRatio, fileSimilarity, totalSize, sortBySize } = window.DupRank;
   const { Q, buildPlan, runPlan, runCleanup, runSplit, moveInput } = window.DupPlan;
   const ROOT = '#scene-duplicate-checker';
   const cache = new Map(); // scene id -> scene
@@ -74,7 +74,9 @@
   function bandPill(f) {
     const band = bitrateBand(f);
     if (!band) return '';
-    return el('span', { className: `dm-band dm-band-${band.replace(' ', '-')}`, textContent: band, title: `Bitrate rating: ${bitrateRatio(f).toFixed(1)}x the lean limit of this resolution, after the codec factor and the frame rate (the limit is for 30 fps)` });
+    const plain = bandWithoutCodec(f);
+    const title = `Bitrate rating: ${bitrateRatio(f).toFixed(1)}x the lean limit of this resolution, after the codec factor and the frame rate (the limit is for 30 fps)`;
+    return el('span', { className: `dm-band dm-band-${band.replace(' ', '-')}`, textContent: plain ? `${band}, due to codec` : band, title: plain ? `${title}. Without the codec factor (${f.video_codec} needs more bits than hevc) it would rate "${plain}".` : title });
   }
 
   // The phash and the oshash of a file, coloured by how alike the other files of the scene are.

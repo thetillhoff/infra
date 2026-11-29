@@ -219,3 +219,12 @@ test('the bitrate rating follows the frame rate: bits per frame count', () => {
   assert.equal(bitrateBand(hevc(465, 15)), 'ok');
   assert.equal(bitrateBand(file({ bit_rate: 930000, frame_rate: 0, video_codec: 'hevc' })), 'ok'); // unknown rate counts as 30
 });
+
+test('bandWithoutCodec names the band only when the codec alone keeps the file below ok', () => {
+  const { bandWithoutCodec } = require('./rank.js');
+  const f = (kbps, codec) => file({ bit_rate: kbps * 1000, video_codec: codec });
+  assert.equal(bandWithoutCodec(f(1030, 'h264')), 'ok'); // 2.9x raw, 2.1x after the factor: low
+  assert.equal(bandWithoutCodec(f(920, 'hevc')), null); // no codec factor
+  assert.equal(bandWithoutCodec(f(1470, 'h264')), null); // ok with the factor too
+  assert.equal(bandWithoutCodec(f(500, 'h264')), null); // low even without the factor
+});

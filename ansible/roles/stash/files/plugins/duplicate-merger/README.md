@@ -21,7 +21,7 @@ For one group, in this order. A failed step stops the run before any delete.
 
 ## Bit rate rating
 
-Next to the bit rate, a label shows how it compares to the lean limit of the resolution, in five bands from "very low" to "very high". The limit scales with the pixel count, so the rating fits any resolution. It also scales with the frame rate, because the bits per frame count: a 60 fps file needs twice the bit rate of a 30 fps file for the same rating, and a 15 fps file half. h264 counts 1.4 times, every other codec counts as hevc. The tooltip shows the factor. The ranking uses the same scale (see rule 6 below). The bands and the factor are constants in `rank.js`. `bitrate-histogram.js` shows how a library spreads over them.
+Next to the bit rate, a label shows how it compares to the lean limit of the resolution, in five bands from "very low" to "very high". The limit scales with the pixel count, so the rating fits any resolution. It also scales with the frame rate, because the bits per frame count: a 60 fps file needs twice the bit rate of a 30 fps file for the same rating, and a 15 fps file half. h264 counts 1.4 times, every other codec counts as hevc. The tooltip shows the factor. When only the codec keeps a file below "ok", the label says "low, due to codec" (or "very low, due to codec"), and the tooltip names the band without the factor. The ranking uses the same scale (see rule 6 below). The bands and the factor are constants in `rank.js`. `bitrate-histogram.js` shows how a library spreads over them.
 
 ## Name and folder of the kept file
 
