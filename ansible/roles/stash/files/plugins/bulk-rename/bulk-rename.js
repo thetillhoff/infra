@@ -27,6 +27,9 @@
       if (!job || ['FINISHED', 'FAILED', 'CANCELLED'].includes(job.status)) return job?.error || (job?.status === 'CANCELLED' ? 'cancelled' : null);
     }
   }
+  // The saved renames live in the settings of this plugin in Stash, so every browser sees them.
+  const loadSaved = async () => N.parseSaved((await gql('{ configuration { plugins } }')).configuration.plugins?.['bulk-rename']?.saved);
+  const storeSaved = (list) => gql('mutation ($i: Map!) { configurePlugin(plugin_id: "bulk-rename", input: $i) }', { i: { saved: JSON.stringify(list) } });
   const loadScenes = async () => (await gql(N.Q.scenes)).findScenes.scenes;
 
   document.head.append(el('style', { textContent: `
@@ -40,6 +43,10 @@
     .br mark { background: #d9822b; color: #000; padding: 0; }
     .br-new { color: #62d96b; }
     .br-bad { color: #ff7373; }
+    .br-saved { display: flex; gap: .5rem; align-items: center; font-family: monospace; font-size: .85rem; padding: .1rem 0; }
+    .br-saved .br-rule { flex: 1 1 auto; word-break: break-all; }
+    .br-chip { display: inline-block; margin: 0 .4rem .3rem 0; padding: 0 .5rem; border: 1px solid currentColor; border-radius: 3px; font-family: monospace; font-size: .85rem; }
+    .br-chip button { background: none; border: 0; color: inherit; cursor: pointer; padding: 0 0 0 .4rem; }
     .br-muted { opacity: .65; }
     .br-log { margin-top: .75rem; white-space: pre-wrap; font-size: .85rem; }
     .br-sync { display: grid; grid-template-columns: 4rem 1fr 1fr 1fr; gap: 2px; font-family: monospace; font-size: .85rem; }
@@ -71,26 +78,36 @@
     const status = el('div', { className: 'br-muted' });
     const list = el('div', { className: 'br-list' });
     const log = el('div', { className: 'br-log' });
-    const step2 = el('div', {}, el('h2', { textContent: '2. Replace' }), el('div', { className: 'br-form' }, repl, apply));
+    const save = el('button', { className: 'btn btn-secondary', textContent: 'Save this rename', disabled: true });
+    const savedBox = el('div');
+    const chainBox = el('div');
+    const step2 = el('div', {}, el('h2', { textContent: '2. Replace' }), el('div', { className: 'br-form' }, repl, save, apply));
     step2.style.display = 'none';
     const page = el('div', { className: 'br' },
       el('h2', { textContent: '1. Search file names' }),
       el('div', { className: 'br-form' }, pattern, el('label', {}, nocase, ' ignore case')),
-      status, step2, list, log);
+      status, step2, savedBox, chainBox, list, log);
     root.append(page);
+
+    let saved = [];
+    const chain = []; // the saved renames that run together, in this order
+    const ruleText = (x) => `${x.p}  ->  ${x.r === '' ? '(removes the match)' : x.r}${x.i ? '  [ignore case]' : ''}`;
 
     let plan = [];
     function draw() {
       list.replaceChildren();
       apply.disabled = true;
       log.textContent = '';
+      drawBoxes();
       const { re, error } = N.compile(pattern.value, nocase.checked);
+      save.disabled = !pattern.value || !!error;
+      if (chain.length) return drawChain();
       if (error) { status.textContent = error; status.className = 'br-bad'; step2.style.display = 'none'; return; }
       status.className = 'br-muted';
       if (!re) { status.textContent = `${scenes.length} scenes loaded`; step2.style.display = 'none'; return; }
       const matches = N.findMatches(scenes, re);
       status.textContent = `${matches.length} file names match`;
-      step2.style.display = matches.length ? '' : 'none';
+      step2.style.display = ''; // a rename of a chain may match nothing before the rename ahead of it ran, and must be savable
       const replacing = !!repl.dataset.touched;
       plan = replacing ? N.planRename(matches, re, repl.value, scenes) : [];
       const shown = (replacing ? plan : matches).slice(0, MAX_ROWS);
@@ -105,6 +122,48 @@
       apply.disabled = !todo;
       apply.textContent = todo ? `Rename ${todo} files` : 'Rename';
     }
+    function drawChain() {
+      const r = N.planRules(scenes, chain);
+      step2.style.display = '';
+      if (r.error) { status.textContent = r.error; status.className = 'br-bad'; plan = []; return; }
+      status.className = 'br-muted';
+      plan = r.plan;
+      status.textContent = `${plan.length} file names change under the ${chain.length} renames of the run list`;
+      for (const m of plan.slice(0, MAX_ROWS)) {
+        list.append(el('div', { className: 'br-row' }, m.stem, el('span', { className: m.problem ? 'br-bad' : 'br-new', textContent: `  ->  ${m.newStem}${m.problem ? `   (${m.problem})` : ''}` }), el('span', { className: 'br-muted', textContent: `   ${fileLine(m.file)}` })));
+      }
+      if (plan.length > MAX_ROWS) list.append(note(`${plan.length - MAX_ROWS} more not shown`));
+      const todo = plan.filter((p) => p.newStem !== p.stem && !p.problem).length;
+      apply.disabled = !todo;
+      apply.textContent = todo ? `Run ${chain.length} renames on ${todo} files` : 'Rename';
+    }
+
+    // The saved renames and the run list. A change of the run list redraws the preview.
+    const persist = async (next) => {
+      try { await storeSaved(next); saved = next; } catch (e) { status.textContent = `could not save: ${e.message}`; status.className = 'br-bad'; }
+      draw();
+    };
+    function drawBoxes() {
+      savedBox.replaceChildren();
+      chainBox.replaceChildren();
+      if (saved.length) {
+        savedBox.append(el('div', { className: 'br-form' }, el('h2', { textContent: 'Saved renames' }), el('button', { className: 'btn btn-secondary', textContent: 'Add all to the run list', onclick: () => { saved.forEach((x) => chain.splice(0, chain.length, ...N.addRule(chain, x))); draw(); } })));
+        for (const x of saved) {
+          savedBox.append(el('div', { className: 'br-saved' }, el('span', { className: 'br-rule', textContent: ruleText(x) }),
+            el('button', { className: 'btn btn-secondary btn-sm', textContent: 'Load', title: 'Fill the two fields with this rename', onclick: () => { pattern.value = x.p; nocase.checked = !!x.i; repl.value = x.r; repl.dataset.touched = '1'; chain.length = 0; draw(); } }),
+            el('button', { className: 'btn btn-secondary btn-sm', textContent: 'Add to run list', onclick: () => { chain.splice(0, chain.length, ...N.addRule(chain, x)); draw(); } }),
+            el('button', { className: 'btn btn-secondary btn-sm', textContent: 'Delete', title: 'Remove it from the saved renames', onclick: () => persist(N.removeRule(saved, x)) })));
+        }
+      }
+      if (chain.length) {
+        chainBox.append(el('div', { className: 'br-form' }, el('h2', { textContent: 'Run list, in this order' }), el('button', { className: 'btn btn-secondary btn-sm', textContent: 'Clear', onclick: () => { chain.length = 0; draw(); } })));
+        for (const x of chain) {
+          chainBox.append(el('span', { className: 'br-chip' }, ruleText(x), el('button', { textContent: 'x', title: 'Take it off the run list', onclick: () => { chain.splice(0, chain.length, ...N.removeRule(chain, x)); draw(); } })));
+        }
+        chainBox.append(note('The preview below shows what the whole run list does. Each rename sees the result of the one before.'));
+      }
+    }
+    save.onclick = () => persist(N.addRule(saved, { p: pattern.value, r: repl.value, i: nocase.checked }));
     pattern.oninput = draw;
     nocase.onchange = draw;
     // An empty replacement is valid (it removes the match), so the field counts as chosen once the user enters it.
@@ -129,7 +188,7 @@
     };
 
     status.textContent = 'loading scenes...';
-    loadScenes().then((s) => { scenes = s; draw(); pattern.focus(); }).catch((e) => { status.textContent = e.message; status.className = 'br-bad'; });
+    Promise.all([loadScenes(), loadSaved()]).then(([s, sv]) => { scenes = s; saved = sv; draw(); pattern.focus(); }).catch((e) => { status.textContent = e.message; status.className = 'br-bad'; });
     return () => page.remove();
   }
 

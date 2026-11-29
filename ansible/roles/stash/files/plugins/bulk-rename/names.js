@@ -83,12 +83,12 @@
   }
 
   // Adds `newStem` and a `problem` (or null) to each match. `replacement` follows String.replace ($1, $&).
-  function planRename(matches, re, replacement, scenes) {
+  function planWith(matches, rename, scenes) {
     const taken = new Map();
     for (const s of scenes) for (const f of s.files || []) taken.set(f.path, f.id);
     const targets = new Map();
     const planned = matches.map((m) => {
-      const newStem = m.stem.replace(re, replacement);
+      const newStem = rename(m.stem);
       const path = `${dirOf(m.file.path)}/${newStem}${extOf(m.file.basename)}`;
       targets.set(path, (targets.get(path) || 0) + 1);
       return { ...m, newStem, path };
@@ -103,6 +103,32 @@
     });
   }
 
+  const planRename = (matches, re, replacement, scenes) => planWith(matches, (stem) => stem.replace(re, replacement), scenes);
+
+  // ---- saved renames: { p: pattern, r: replacement, i: ignore case } ---------------------------------
+  const ruleKey = (x) => JSON.stringify([x.p, x.r, !!x.i]);
+  const parseSaved = (text) => {
+    try {
+      const list = JSON.parse(text || '[]');
+      return Array.isArray(list) ? list.filter((x) => typeof x?.p === 'string' && typeof x.r === 'string').map((x) => ({ p: x.p, r: x.r, i: !!x.i })) : [];
+    } catch { return []; }
+  };
+  const addRule = (list, rule) => (list.some((x) => ruleKey(x) === ruleKey(rule)) ? list : [...list, { p: rule.p, r: rule.r, i: !!rule.i }]);
+  const removeRule = (list, rule) => list.filter((x) => ruleKey(x) !== ruleKey(rule));
+
+  // The rules in order: each one sees the name that the one before left. -> {plan} or {error}. One plan, so a file moves once.
+  function planRules(scenes, rules) {
+    const steps = [];
+    for (const rule of rules) {
+      const c = compile(rule.p, rule.i);
+      if (!c.re) return { error: `${rule.p}: ${c.error || 'the pattern is empty'}` };
+      steps.push([c.re, rule.r]);
+    }
+    const rename = (stem) => steps.reduce((acc, [re, r]) => acc.replace(re, r), stem);
+    const matches = scenes.flatMap((scene) => (scene.files || []).map((file) => ({ scene, file, stem: stemOf(file.basename), ranges: [] }))).filter((m) => rename(m.stem) !== m.stem);
+    return { plan: planWith(matches, rename, scenes) };
+  }
+
   // One group for each file that changes and has no problem: the move, then (when a scene with one file
   // has a title that equals the old name) the title. The title op runs only after the move succeeded.
   function renameGroups(plan) {
@@ -113,7 +139,7 @@
     });
   }
 
-  const api = { Q, extOf, stemOf, dirOf, safeName, expectedStems, titleFromFiles, mismatches, syncGroups, compile, findMatches, planRename, renameGroups };
+  const api = { Q, extOf, stemOf, dirOf, safeName, expectedStems, titleFromFiles, mismatches, syncGroups, compile, findMatches, planRename, renameGroups, parseSaved, addRule, removeRule, planRules };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.Names = api;
 })(typeof window !== 'undefined' ? window : globalThis);

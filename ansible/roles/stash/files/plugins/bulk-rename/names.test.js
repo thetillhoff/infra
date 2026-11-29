@@ -111,3 +111,26 @@ test('syncGroups: a file that already has the custom name is not moved', () => {
   const [group] = N.syncGroups([m], new Map([['1', { custom: 'Custom' }]]));
   assert.deepEqual(group.map((o) => o.query), [N.Q.title]);
 });
+
+test('saved renames: parse ignores bad data, add ignores a duplicate, remove drops one', () => {
+  assert.deepEqual(N.parseSaved('not json'), []);
+  assert.deepEqual(N.parseSaved('[{"p":"a","r":"b"},{"x":1},"s"]'), [{ p: 'a', r: 'b', i: false }]);
+  const one = N.addRule([], { p: 'a', r: '', i: false });
+  assert.deepEqual(N.addRule(one, { p: 'a', r: '' }), one);
+  assert.equal(N.addRule(one, { p: 'a', r: '', i: true }).length, 2);
+  assert.deepEqual(N.removeRule(one, { p: 'a', r: '' }), []);
+});
+
+test('planRules: each rule sees the result of the one before, and a file gets one plan row', () => {
+  const ss = [scene('1', '', [file('1', '/d/Clip [x] (hd).mp4')])];
+  const { plan } = N.planRules(ss, [{ p: '\\s*\\[x\\]', r: '' }, { p: '\\s*\\(hd\\)$', r: ' HD' }]);
+  assert.deepEqual(plan.map((p) => [p.stem, p.newStem, p.problem]), [['Clip [x] (hd)', 'Clip HD', null]]);
+  assert.equal(N.renameGroups(plan).length, 1);
+});
+
+test('planRules: a bad pattern gives an error, files that do not change are left out, clashes are marked', () => {
+  const ss = [scene('1', '', [file('1', '/d/a1.mp4'), file('2', '/d/a2.mp4'), file('3', '/d/b.mp4')])];
+  assert.match(N.planRules(ss, [{ p: '(', r: '' }]).error, /^\(:/);
+  const { plan } = N.planRules(ss, [{ p: '\\d', r: '' }]);
+  assert.deepEqual(plan.map((p) => p.problem), ['two files get this name', 'two files get this name']);
+});
