@@ -146,7 +146,7 @@
     const page = el('div', { className: 'br' },
       el('h2', { textContent: 'Scene title and file name differ' }),
       el('div', { className: 'br-form' }, status, submit),
-      note('Click the name that stays. Left: the files get the title as name. Right: the scene gets the file name as title. Or type a name for both in the last column; the extensions stay. Keys: Up/Down move, Left/Right choose and move on, Delete clears.'),
+      note('Click the name that stays. Left: the files get the title as name. Right: the scene gets the file name as title. Or type a name for both in the last column; the extensions stay. A second click on the chosen name clears it. Keys: Up/Down move, Left/Right choose and move on, Delete clears.'),
       grid, log);
     root.append(page);
 
@@ -157,7 +157,7 @@
       items.slice(0, MAX_ROWS).forEach((it, i) => {
         const c = choice.get(it.scene.id);
         const cls = (side) => `br-cell${c === side ? ' br-active' : ''}${i === cur ? ' br-cur' : ''}`;
-        const set = (side) => () => { cur = i; choice.set(it.scene.id, side); draw(); };
+        const set = (side) => () => { cur = i; if (choice.get(it.scene.id) === side) choice.delete(it.scene.id); else choice.set(it.scene.id, side); draw(); }; // a second click clears
         grid.append(
           el('a', { href: `/scenes/${it.scene.id}`, textContent: it.scene.id, className: 'br-muted' }),
           el('div', { className: cls('title'), textContent: it.rows.length > 1 || it.scene.files.length > 1 ? it.rows.map((r) => r.stem).join('\n') : it.rows[0].stem, onclick: set('title') }),
