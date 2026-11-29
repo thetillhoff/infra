@@ -91,3 +91,23 @@ test('renameGroups: a file with a problem gets no operation', () => {
   const re = N.compile('\\d', false).re;
   assert.deepEqual(N.renameGroups(N.planRename(N.findMatches(ss, re), re, '', ss)), []);
 });
+
+test('syncGroups: a custom name renames the files (extension kept, numbered) and sets the title, in one group', () => {
+  const [m] = N.mismatches([scene('1', 'Movie', [file('11', '/d/a/Artist.mkv'), file('12', '/d/a/Artist 2.mp4')])]);
+  const [group, ...rest] = N.syncGroups([m], new Map([['1', { custom: ' Artist - Movie ' }]]));
+  assert.equal(rest.length, 0);
+  assert.deepEqual(group.map((o) => o.variables.input.destination_basename || o.variables.input.title), ['Artist - Movie 1.mkv', 'Artist - Movie 2.mp4', 'Artist - Movie']);
+  assert.equal(group[2].query, N.Q.title); // the title comes last
+});
+
+test('syncGroups: a custom name that is empty or only bad characters gives nothing', () => {
+  const [m] = N.mismatches([scene('1', 'Movie', [file('11', '/d/a/x.mkv')])]);
+  assert.deepEqual(N.syncGroups([m], new Map([['1', { custom: '  ' }]])), []);
+  assert.deepEqual(N.syncGroups([m], new Map([['1', { custom: '/?' }]])), []);
+});
+
+test('syncGroups: a file that already has the custom name is not moved', () => {
+  const [m] = N.mismatches([scene('1', 'Movie', [file('11', '/d/a/Custom.mkv')])]);
+  const [group] = N.syncGroups([m], new Map([['1', { custom: 'Custom' }]]));
+  assert.deepEqual(group.map((o) => o.query), [N.Q.title]);
+});

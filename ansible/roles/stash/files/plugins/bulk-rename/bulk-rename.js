@@ -42,12 +42,13 @@
     .br-bad { color: #ff7373; }
     .br-muted { opacity: .65; }
     .br-log { margin-top: .75rem; white-space: pre-wrap; font-size: .85rem; }
-    .br-sync { display: grid; grid-template-columns: 4rem 1fr 1fr; gap: 2px; font-family: monospace; font-size: .85rem; }
+    .br-sync { display: grid; grid-template-columns: 4rem 1fr 1fr 1fr; gap: 2px; font-family: monospace; font-size: .85rem; }
     .br-sync .br-head { font-weight: bold; padding: .2rem .4rem; }
     .br-cell { padding: .2rem .4rem; border: 2px solid transparent; cursor: pointer; white-space: pre-wrap; word-break: break-all; background: rgba(255,255,255,.04); }
     .br-cell:hover { background: rgba(255,255,255,.1); }
     .br-cell.br-active { border-color: #137cbd; background: rgba(19,124,189,.3); }
     .br-cur { outline: 1px dashed #aaa; }
+    .br-custom input { width: 100%; font-family: monospace; }
   ` }));
 
   const highlight = (text, ranges) => {
@@ -136,7 +137,8 @@
   function mountSync(root) {
     let items = [];
     let cur = 0;
-    const choice = new Map(); // scene id -> 'title' | 'file'
+    const choice = new Map(); // scene id -> 'title' | 'file' | { custom: text }
+    const customs = new Map(); // scene id -> the text of the custom field, kept while another choice is active
     const grid = el('div', { className: 'br-sync' });
     const status = el('div', { className: 'br-muted' });
     const submit = el('button', { className: 'btn btn-danger', textContent: 'Apply', disabled: true });
@@ -144,13 +146,13 @@
     const page = el('div', { className: 'br' },
       el('h2', { textContent: 'Scene title and file name differ' }),
       el('div', { className: 'br-form' }, status, submit),
-      note('Click the name that stays. Left: the files get the title as name. Right: the scene gets the file name as title. Keys: Up/Down move, Left/Right choose and move on, Delete clears.'),
+      note('Click the name that stays. Left: the files get the title as name. Right: the scene gets the file name as title. Or type a name for both in the last column; the extensions stay. Keys: Up/Down move, Left/Right choose and move on, Delete clears.'),
       grid, log);
     root.append(page);
 
     const rowsOf = [];
     function draw() {
-      grid.replaceChildren(el('div', { className: 'br-head', textContent: 'Scene' }), el('div', { className: 'br-head', textContent: 'Scene title (files are renamed)' }), el('div', { className: 'br-head', textContent: 'File name (scene is renamed)' }));
+      grid.replaceChildren(el('div', { className: 'br-head', textContent: 'Scene' }), el('div', { className: 'br-head', textContent: 'Scene title (files are renamed)' }), el('div', { className: 'br-head', textContent: 'File name (scene is renamed)' }), el('div', { className: 'br-head', textContent: 'Custom name (both are renamed)' }));
       rowsOf.length = 0;
       items.slice(0, MAX_ROWS).forEach((it, i) => {
         const c = choice.get(it.scene.id);
@@ -159,13 +161,34 @@
         grid.append(
           el('a', { href: `/scenes/${it.scene.id}`, textContent: it.scene.id, className: 'br-muted' }),
           el('div', { className: cls('title'), textContent: it.rows.length > 1 || it.scene.files.length > 1 ? it.rows.map((r) => r.stem).join('\n') : it.rows[0].stem, onclick: set('title') }),
-          el('div', { className: cls('file'), textContent: it.scene.files.map((f) => N.stemOf(f.basename)).join('\n'), onclick: set('file') }));
+          el('div', { className: cls('file'), textContent: it.scene.files.map((f) => N.stemOf(f.basename)).join('\n'), onclick: set('file') }),
+          customCell(it, i, c));
       });
-      const n = [...choice.values()].length;
+      summary();
+      grid.querySelector('.br-cur')?.scrollIntoView({ block: 'nearest' });
+    }
+
+    // Typing sets the choice without a redraw, so the field keeps its focus.
+    function customCell(it, i, c) {
+      const cell = el('div', { className: `br-cell br-custom${c && c.custom !== undefined ? ' br-active' : ''}${i === cur ? ' br-cur' : ''}` });
+      const input = el('input', { type: 'text', placeholder: 'type a name for both', value: customs.get(it.scene.id) || '' });
+      input.oninput = () => {
+        customs.set(it.scene.id, input.value);
+        if (input.value.trim()) choice.set(it.scene.id, { custom: input.value });
+        else if (choice.get(it.scene.id)?.custom !== undefined) choice.delete(it.scene.id);
+        cell.classList.toggle('br-active', choice.get(it.scene.id)?.custom !== undefined);
+        summary();
+      };
+      input.onkeydown = (e) => { if (e.key === 'Enter' || e.key === 'Escape') input.blur(); };
+      cell.append(input);
+      return cell;
+    }
+
+    function summary() {
+      const n = choice.size;
       status.textContent = `${items.length} scenes differ, ${n} chosen`;
       submit.disabled = !n;
       submit.textContent = n ? `Apply ${n} changes` : 'Apply';
-      grid.querySelector('.br-cur')?.scrollIntoView({ block: 'nearest' });
     }
 
     const onKey = (e) => {
@@ -194,6 +217,7 @@
         text = `${chosen.size - left} of ${chosen.size} scenes synced${error ? `, task: ${error}` : ''}${left ? '. The task log (Settings, Tasks) names the failures.' : ''}`;
       } catch (e) { text = e.message; scenesNow = await loadScenes(); }
       choice.clear();
+      customs.clear();
       items = N.mismatches(scenesNow);
       cur = 0;
       draw();

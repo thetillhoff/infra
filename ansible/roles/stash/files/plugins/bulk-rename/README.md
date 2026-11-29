@@ -29,7 +29,7 @@ The name that a file should have:
 - Several files: the title plus a space and a number (1, 2, and so on), in the order of the file ids.
 - `\ / : * ? " < > |` in a title become a space.
 
-Click the left name to rename the files after the title. Click the right name to set the title to the file name (for several files, the first file without its number). Keys: Up and Down move, Left and Right choose and move on, Delete clears the choice. "Apply" does all chosen rows.
+Click the left name to rename the files after the title. Click the right name to set the title to the file name (for several files, the first file without its number). Or type a custom name in the last column: it becomes the title and the file name, and the files keep their extensions. This helps when one name holds the artist and the other holds the movie. Keys: Up and Down move, Left and Right choose and move on, Delete clears the choice. "Apply" does all chosen rows.
 
 ## Limits
 

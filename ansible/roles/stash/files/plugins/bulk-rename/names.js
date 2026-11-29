@@ -46,12 +46,20 @@
   const op = (query, variables, label) => ({ query, variables, label });
   const moveOp = (file, stem) => op(Q.move, { input: moveInput(file, stem) }, `${file.basename} -> ${stem + extOf(file.basename)}`);
 
-  // The operations for the rows with a choice. choice 'title': the title wins and the files are renamed.
-  // 'file': the file name wins and the title is set. A group is a list that stops at its first failure.
+  // The operations for the rows with a choice. 'title': the title wins and the files are renamed.
+  // 'file': the file name wins and the title is set. { custom: text }: a third name for both, the extensions stay.
+  // A group is a list that stops at its first failure.
   function syncGroups(items, choices) {
-    return items.filter((it) => choices.has(it.scene.id)).flatMap((it) => (choices.get(it.scene.id) === 'file'
-      ? [[op(Q.title, { input: { id: it.scene.id, title: it.fileTitle } }, `scene ${it.scene.id} title -> ${it.fileTitle}`)]]
-      : it.rows.map((r) => [moveOp(r.file, r.stem)])));
+    return items.filter((it) => choices.has(it.scene.id)).flatMap((it) => {
+      const choice = choices.get(it.scene.id);
+      if (choice === 'file') return [[op(Q.title, { input: { id: it.scene.id, title: it.fileTitle } }, `scene ${it.scene.id} title -> ${it.fileTitle}`)]];
+      if (choice === 'title') return it.rows.map((r) => [moveOp(r.file, r.stem)]);
+      const title = (choice.custom || '').trim();
+      if (!safeName(title)) return [];
+      // The files first: when a move fails the title keeps its old value, so the row shows up again.
+      const moves = expectedStems({ ...it.scene, title }).filter((r) => stemOf(r.file.basename) !== r.stem).map((r) => moveOp(r.file, r.stem));
+      return [[...moves, op(Q.title, { input: { id: it.scene.id, title } }, `scene ${it.scene.id} title -> ${title}`)]];
+    });
   }
 
   // ---- regex rename --------------------------------------------------------------------------------
