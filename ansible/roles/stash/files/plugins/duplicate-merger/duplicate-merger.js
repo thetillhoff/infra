@@ -116,7 +116,7 @@
       for (let scene; (scene = queue.shift());) if ((await probeScene(scene)) === 'missing') onMissing(scene);
     }));
   }
-  const missingPill = () => el('span', { className: 'dm-band dm-band-very-low', textContent: 'file missing', title: 'The stream of this file answers 404: Stash lists it, but it is not on the disk. It cannot be kept.' });
+  const missingPill = (name) => el('span', { className: 'dm-band dm-band-very-low', textContent: name ? `file missing: ${name}` : 'file missing', title: 'The stream of this file answers 404: Stash lists it, but it is not on the disk. It cannot be kept.' });
 
   // ---- read the groups from the page ----------------------------------------------------------
   function readGroups() {
@@ -207,7 +207,7 @@
           if (!ops || ops.querySelector('[data-dm-keep]')) return;
           const files = cache.get(id)?.files || [];
           if (files[0] && tr.children[7]) tr.children[7].append(bandPill(files[0])); // the Bit Rate column
-          if (files[0]?.missing) tr.children[2]?.append(missingPill()); // the Details column
+          if (files[0]?.missing) tr.children[2]?.append(missingPill(files.length > 1 ? files[0].basename : '')); // the Details column; a scene with several files names the file
           const keepButton = (file) => {
             const isSuggested = !auto.manual && auto.keeper.file.id === file.id;
             const label = isSuggested ? `Keep (${auto.trail.join(', ') || 'suggested'})` : 'Keep this';
