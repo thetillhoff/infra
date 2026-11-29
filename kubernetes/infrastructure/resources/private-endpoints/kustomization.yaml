@@ -56,6 +56,11 @@ resources:
 - deployment-analytics-proxy.yaml
 - service-analytics.yaml
 
+# tape.internal.thetillhoff.de (handles UI of the tape tracker)
+- certificate-tape.yaml
+- deployment-tape-proxy.yaml
+- service-tape.yaml
+
 # Caddy config ConfigMaps: generated (not plain resources) so an edit to any
 # Caddyfile/index.sh changes the ConfigMap's name hash, which forces the
 # owning Deployment to roll — Caddy/the index sidecar don't watch their
@@ -94,3 +99,7 @@ configMapGenerator:
   namespace: private-endpoints
   files:
   - Caddyfile=caddy-config/analytics.Caddyfile
+- name: tape-caddy
+  namespace: private-endpoints
+  files:
+  - Caddyfile=caddy-config/tape.Caddyfile

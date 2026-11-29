@@ -11,5 +11,7 @@ spec:
     - from:
         - podSelector:
             matchLabels: {app: tracker}
+        - podSelector:
+            matchLabels: {app: api}
       ports:
         - {protocol: TCP, port: 5432}

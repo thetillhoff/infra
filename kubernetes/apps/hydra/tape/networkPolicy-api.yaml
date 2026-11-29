@@ -1,0 +1,17 @@
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: api
+  namespace: tape
+# The only way in is the tailnet: the tape-proxy of private-endpoints terminates
+# https://tape.internal.thetillhoff.de. The app has no login, so no public route.
+spec:
+  podSelector:
+    matchLabels: {app: api}
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels: {kubernetes.io/metadata.name: private-endpoints}
+      ports:
+        - {protocol: TCP, port: 8000}

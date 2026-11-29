@@ -4,7 +4,7 @@ metadata:
   name: default-deny-ingress
   namespace: tape
 # Baseline: nothing here accepts traffic unless a policy allows it. The tracker has no
-# listener, so only postgres needs an allow rule.
+# listener, so only postgres and the api need an allow rule.
 spec:
   podSelector: {}
   policyTypes: [Ingress]
