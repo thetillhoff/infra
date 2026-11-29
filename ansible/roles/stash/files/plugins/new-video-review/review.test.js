@@ -57,6 +57,7 @@ function fakeStash({ scenes, tags = [], performers = [], studios = [], failUpdat
       store.delete(v.input.id);
       return { sceneDestroy: true };
     },
+    prune: () => ({ runPluginTask: '1' }),
     update: (v) => {
       if (failUpdate) throw new Error('boom');
       const s = store.get(v.input.id);
@@ -266,4 +267,12 @@ test('start puts the scene with the largest total file size first, and keeps the
   const order = [r.current().id];
   for (let s; (s = await r.skip());) order.push(s.id);
   assert.deepStrictEqual(order, ['2', '1', '3', '4']);
+});
+
+test('destroyStaged sends the folders of the deleted files to the empty-folders task once', async () => {
+  const st = fakeStash({ scenes: [scene('1', { tags: [{ id: '9' }], files: [{ path: '/d/a/x.mp4' }, { path: '/d/a/y.mp4' }] }), scene('3', { tags: [{ id: '9' }], files: [{ path: '/d/b/z.mp4' }] })], tags: [{ id: '9', name: 'to-delete' }] });
+  await createReview(st.gql).destroyStaged(() => {});
+  const prunes = st.calls.filter(([n]) => n === 'prune');
+  assert.strictEqual(prunes.length, 1);
+  assert.deepStrictEqual(prunes[0][1].folders.sort(), ['/d/a', '/d/b']);
 });

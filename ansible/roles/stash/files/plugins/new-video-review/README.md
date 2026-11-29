@@ -18,7 +18,7 @@ Press `?` on the page for the list of keys. A key does nothing while a text fiel
 
 ## Delete
 
-`D` adds the tag `to-delete`. Nothing is deleted yet. `V` opens the review page, which lists the staged scenes. "Delete N scenes and their files" then runs `sceneDestroy` for each scene, with the file and the generated files. A scene that fails keeps its tag.
+`D` adds the tag `to-delete`. Nothing is deleted yet. `V` opens the review page, which lists the staged scenes. "Delete N scenes and their files" then runs `sceneDestroy` for each scene, with the file and the generated files. A scene that fails keeps its tag. After the run, the plugin `empty-folders` removes the folders that the delete left empty.
 
 ## Undo
 

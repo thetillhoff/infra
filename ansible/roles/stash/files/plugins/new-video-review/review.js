@@ -22,6 +22,7 @@
     studioCreate: 'mutation ($input: StudioCreateInput!) { studioCreate(input: $input) { id name } }',
     staged: 'query ($scene_filter: SceneFilterType) { findScenes(filter: { per_page: -1 }, scene_filter: $scene_filter) { scenes { id title files { path size duration } } } }',
     destroy: 'mutation ($input: SceneDestroyInput!) { sceneDestroy(input: $input) }',
+    prune: 'mutation ($d: String, $folders: Map) { runPluginTask(plugin_id: "empty-folders", task_name: "Remove empty folders", description: $d, args_map: { folders: $folders }) }',
   };
 
   // Top-level keys all apply; the AND block holds the tag rule so its OR does not swallow them.
@@ -175,17 +176,21 @@
     async function destroyStaged(onProgress) {
       const list = await listStaged();
       const result = { deleted: [], failed: [] };
+      const folders = new Set();
       for (const [i, s] of list.entries()) {
         let error;
         try {
           await gql(Q.destroy, { input: { id: s.id, delete_file: true, delete_generated: true } });
           result.deleted.push(s.id);
+          s.files.forEach((f) => folders.add(f.path.slice(0, f.path.lastIndexOf('/'))));
         } catch (e) {
           error = e.message;
           result.failed.push({ id: s.id, error });
         }
         onProgress({ done: i + 1, total: list.length, id: s.id, error });
       }
+      // The task of the plugin empty-folders. The delete is done, so a failure here is no reason to fail it.
+      if (folders.size) await gql(Q.prune, { d: 'Remove empty folders after a delete', folders: [...folders] }).catch(() => {});
       return result;
     }
 

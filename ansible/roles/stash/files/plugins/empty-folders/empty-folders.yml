@@ -1,0 +1,12 @@
+name: Empty Folders
+description: A task that removes the folders that a delete left empty, and the empty folders above them.
+version: 0.1.0
+
+exec:
+  - python3
+  - "{pluginDir}/remove_empty_folders.py"
+interface: raw
+
+tasks:
+  - name: Remove empty folders
+    description: Removes the folders that other plugins send when a delete left them empty. It does nothing when started by hand.

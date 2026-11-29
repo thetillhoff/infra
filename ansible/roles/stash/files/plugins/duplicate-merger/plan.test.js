@@ -42,7 +42,7 @@ test('real run: update, check, merge, primary, deleteFiles - in that order', asy
   const { scenes, r, conflicts } = setup();
   const { gql, calls } = fakeGql();
   await runPlan(buildPlan(scenes, r.keeper, r.losers, conflicts), gql, () => {}, false, ok);
-  assert.deepEqual(calls.map((c) => c[0]), ['update', 'scenes', 'merge', 'update', 'scenes', 'deleteFiles']);
+  assert.deepEqual(calls.map((c) => c[0]), ['update', 'scenes', 'merge', 'update', 'scenes', 'deleteFiles', 'prune']);
   assert.deepEqual(calls[3][1].input, { id: '1', primary_file_id: '10' });
 });
 
@@ -93,7 +93,7 @@ test('cleanup: the chosen file becomes primary and the other files are deleted',
   const { runCleanup } = require('./plan.js');
   const { gql, calls } = cleanupGql(one);
   await runCleanup(one, '11', gql, () => {}, {}, ok);
-  assert.deepEqual(calls.map((c) => c[0]), ['update', 'deleteFiles']);
+  assert.deepEqual(calls.map((c) => c[0]), ['update', 'deleteFiles', 'prune']);
   assert.deepEqual(calls[0][1].input, { id: '1', primary_file_id: '11' });
   assert.deepEqual(calls[1][1], { ids: ['10', '12'] });
 });
@@ -116,8 +116,8 @@ test('cleanup: the move runs after the delete', async () => {
   const scene = sc('1', [lq, keep]);
   const { gql, calls } = cleanupGql(scene);
   await runCleanup(scene, '11', gql, () => {}, { nameFrom: lq, folderFrom: lq }, ok);
-  assert.deepEqual(calls.map((c) => c[0]), ['update', 'deleteFiles', 'move']);
-  assert.deepEqual(calls[2][1].input, { ids: ['11'], destination_basename: 'a.mp4', destination_folder: '/data/structured' });
+  assert.deepEqual(calls.map((c) => c[0]), ['update', 'deleteFiles', 'prune', 'move', 'prune']);
+  assert.deepEqual(calls[3][1].input, { ids: ['11'], destination_basename: 'a.mp4', destination_folder: '/data/structured' });
 });
 
 test('a failed move is reported as partial, after the merge and delete', async () => {
@@ -135,7 +135,7 @@ test('cleanup: a file that is already gone is not deleted again, and the move st
   const scene = sc('1', [lq, keep, other]);
   const { gql, calls } = cleanupGql(scene, ['11', '12']); // file 10 was deleted by an earlier run
   await runCleanup(scene, '11', gql, () => {}, { nameFrom: lq, folderFrom: lq }, ok);
-  assert.deepEqual(calls.map((c) => c[0]), ['deleteFiles', 'move']); // 11 is already the first (primary) file
+  assert.deepEqual(calls.map((c) => c[0]), ['deleteFiles', 'prune', 'move', 'prune']); // 11 is already the first (primary) file
   assert.deepEqual(calls[0][1], { ids: ['12'] });
 });
 
@@ -145,7 +145,7 @@ test('cleanup: with nothing left to delete the delete is skipped and the move st
   const scene = sc('1', [lq, keep]);
   const { gql, calls } = cleanupGql(scene, ['11']);
   await runCleanup(scene, '11', gql, () => {}, { nameFrom: lq }, ok);
-  assert.deepEqual(calls.map((c) => c[0]), ['move']); // 11 is already the only (primary) file
+  assert.deepEqual(calls.map((c) => c[0]), ['move', 'prune']); // 11 is already the only (primary) file
 });
 
 test('cleanup: a file that is not in the scene any more is refused before any write', async () => {
@@ -224,3 +224,22 @@ for (const status of ['missing', 'unknown']) {
     assert.ok(!calls.some((c) => c[0] === 'deleteFiles'));
   });
 }
+
+test('the folders of the deleted files and the old folder of the moved keeper are sent to the empty-folders task', async () => {
+  const keep = named('11', '/data/dump/b.mp4'), lq = named('10', '/data/structured/a.mp4'), lq2 = named('12', '/data/structured/c.mp4');
+  const { runCleanup } = require('./plan.js');
+  const scene = sc('1', [lq, keep, lq2]);
+  const { gql, calls } = cleanupGql(scene);
+  await runCleanup(scene, '11', gql, () => {}, { nameFrom: lq, folderFrom: lq }, ok);
+  const folders = calls.filter((c) => c[0] === 'prune').map((c) => c[1].folders);
+  assert.deepEqual(folders, [['/data/structured'], ['/data/dump']]);
+});
+
+test('a failing empty-folders task does not fail the cleanup', async () => {
+  const { runCleanup, Q: Qs } = require('./plan.js');
+  const scene = sc('1', [f('10'), f('11')]);
+  const inner = cleanupGql(scene).gql;
+  const out = [];
+  await runCleanup(scene, '11', (q, v) => (q === Qs.prune ? Promise.reject(new Error('no plugin')) : inner(q, v)), (m) => out.push(m), {}, ok);
+  assert.ok(out.some((m) => /empty folders were not removed: no plugin/.test(m)));
+});

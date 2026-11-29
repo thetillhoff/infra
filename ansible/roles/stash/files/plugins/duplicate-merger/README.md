@@ -17,6 +17,7 @@ For one group, in this order. A failed step stops the run before any delete.
 4. `sceneUpdate` makes the kept file the primary file.
 5. `deleteFiles` deletes the other files from disk.
 6. `moveFiles` renames or moves the kept file, only if you chose it (see below). A failure here does not undo steps 1 to 5. The dialog reports it and does not retry.
+7. After step 5 and after step 6, the plugin starts the task of the plugin `empty-folders` with the folders that the delete or the move left. A failure of the task only shows in the log of the dialog.
 
 ## Bit rate rating
 

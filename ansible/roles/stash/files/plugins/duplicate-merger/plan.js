@@ -24,6 +24,7 @@
     move: `mutation ($input: MoveFilesInput!) { moveFiles(input: $input) }`,
     create: `mutation ($input: SceneCreateInput!) { sceneCreate(input: $input) { id } }`,
     assign: `mutation ($input: AssignSceneFileInput!) { sceneAssignFile(input: $input) }`,
+    prune: `mutation ($d: String, $folders: Map) { runPluginTask(plugin_id: "empty-folders", task_name: "Remove empty folders", description: $d, args_map: { folders: $folders }) }`,
   };
 
   const uniq = (xs) => [...new Set(xs)];
@@ -41,6 +42,16 @@
     if (basename === keep.basename && folder === dirOf(keep.path)) return null;
     // Stash rejects a rename without a folder, so the folder is always sent.
     return { ids: [keep.id], destination_folder: folder, ...(basename !== keep.basename && { destination_basename: basename }) };
+  }
+
+  // Starts the task of the plugin empty-folders. A failure is logged only: the delete is done and the folders can be removed later.
+  async function pruneFolders(folders, gql, log) {
+    const list = uniq(folders.filter(Boolean));
+    if (!list.length) return;
+    try {
+      log(`run Remove empty folders ${JSON.stringify(list)}`);
+      await gql(Q.prune, { d: 'Remove empty folders after a delete', folders: list });
+    } catch (e) { log(`empty folders were not removed: ${e.message}`); }
   }
 
   // Runs after the delete, so the name and the folder of a deleted file are free. A failure here
@@ -94,6 +105,8 @@
       mergeSources: others.map((s) => s.id),
       keepFileId: keeper.file.id,
       deleteIds: gone.map((l) => l.file.id),
+      deleteFolders: uniq(gone.map((l) => dirOf(l.file.path))),
+      keeperFolder: dirOf(keeper.file.path),
       move: moveInput(keeper.file, move.nameFrom, move.folderFrom),
       required: { performers: input.performer_ids, tags: input.tag_ids },
     };
@@ -126,9 +139,13 @@
     await call('sceneUpdate (primary file)', Q.update, { input: { id: plan.dest.id, primary_file_id: plan.keepFileId } });
     if (plan.deleteIds.length && !dry) await assertKeeperOnDisk(plan.dest.id, gql, probe);
     if (plan.deleteIds.length) await call('deleteFiles (from disk)', Q.deleteFiles, { ids: plan.deleteIds });
+    if (!dry) await pruneFolders(plan.deleteFolders, gql, log);
     if (plan.move) {
       if (dry) log(`[dry run] would run moveFiles ${JSON.stringify(plan.move)}`);
-      else await runMove(plan.move, gql, log);
+      else {
+        await runMove(plan.move, gql, log);
+        await pruneFolders([plan.keeperFolder], gql, log); // the kept file left its old folder
+      }
     }
     log(dry ? 'dry run done, nothing changed' : 'done');
   }
@@ -149,9 +166,14 @@
       await assertKeeperOnDisk(scene.id, gql, probe);
       log(`run deleteFiles ${deleteIds.join(',')}`);
       await gql(Q.deleteFiles, { ids: deleteIds });
+      await pruneFolders(scene.files.filter((f) => deleteIds.includes(f.id)).map((f) => dirOf(f.path)), gql, log);
     }
-    const input = moveInput(scene.files.find((f) => f.id === keepFileId), move.nameFrom, move.folderFrom);
-    if (input) await runMove(input, gql, log);
+    const keep = scene.files.find((f) => f.id === keepFileId);
+    const input = moveInput(keep, move.nameFrom, move.folderFrom);
+    if (input) {
+      await runMove(input, gql, log);
+      await pruneFolders([dirOf(keep.path)], gql, log);
+    }
     log('done');
   }
 
