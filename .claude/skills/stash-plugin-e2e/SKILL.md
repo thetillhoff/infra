@@ -1,0 +1,25 @@
+---
+name: stash-plugin-e2e
+description: Test a Stash plugin (page or task) in a real browser against a throwaway Stash container. Use when you change or add a plugin in ansible/roles/stash/files/plugins and the unit tests are not enough, or when the user asks to check a plugin page, a task or a rename flow.
+---
+
+# Stash plugin e2e
+
+`e2e.sh` in this folder runs a throwaway Stash in Docker with a few generated videos. It is not `blackhole`: nothing in it matters, so a test may rename, delete and merge. Facts about plugins (routes, tasks, hooks): `ansible/roles/stash/files/plugins/README.md`.
+
+## Steps
+
+1. `./e2e.sh up` once. It creates the container `stash-e2e` on port 19999, the library `/data`, three test videos, and scans them with phashes. Keep the container. Data lives in `~/.cache/stash-e2e`.
+2. `./e2e.sh sync` after each plugin edit. It copies every plugin folder in and runs `reloadPlugins`. A copy is needed because the compose mounts are read-only and live on `blackhole`.
+3. Set up the state with `./e2e.sh gql '<query>'` (for example `sceneUpdate` to give a scene a title).
+4. Write a Playwright flow in the scratchpad: open `http://127.0.0.1:19999/<page>`, add a `pageerror` listener, print what you assert. Run it with `./e2e.sh pw <flow.js>`.
+5. Read the output. A silent flow proves nothing: print the values that you assert.
+
+Use `E2E_NAME`, `E2E_PORT` and `E2E_DIR` to run a second instance.
+
+## Traps
+
+- The test videos are synthetic and tiny. Results about encode size or bitrate say nothing about real files.
+- A file that you delete or rename through the API changes the test library. Check the state before the next flow, or the flow tests the leftover of the last one.
+- A task that fails shows only in `docker logs stash-e2e`, not in the job. Read the result from the library.
+- Playwright rules (Docker only, no host browser): skill `playwright-bazzite`.
