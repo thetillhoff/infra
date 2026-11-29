@@ -23,7 +23,7 @@ spec:
         - name: ghcr-creds
       containers:
         - name: api
-          image: ghcr.io/thetillhoff/tape-api:14 # {"$imagepolicy": "tape:tape-api"}
+          image: ghcr.io/thetillhoff/tape-api:15 # {"$imagepolicy": "tape:tape-api"}
           ports:
             - containerPort: 8000
           readinessProbe:
