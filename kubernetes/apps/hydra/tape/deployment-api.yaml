@@ -42,9 +42,16 @@ spec:
                 secretKeyRef:
                   name: tape-postgres
                   key: dsn
+          # Gunicorn writes its worker heartbeat files to /tmp.
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
           resources:
             requests:
               cpu: 10m
               memory: 64Mi
             limits:
               memory: 128Mi
+      volumes:
+        - name: tmp
+          emptyDir: {}
