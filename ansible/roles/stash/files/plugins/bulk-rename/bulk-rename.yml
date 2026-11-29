@@ -1,8 +1,17 @@
 name: Bulk Rename
-description: Pages at /bulk-rename and /name-sync to rename files by regex and to make scene titles and file names equal.
-version: 0.1.0
+description: Pages at /bulk-rename and /name-sync to rename files by regex and to make scene titles and file names equal. The renames run as a task.
+version: 0.2.0
 
 ui:
   javascript:
     - names.js
     - bulk-rename.js
+
+exec:
+  - python3
+  - "{pluginDir}/apply_renames.py"
+interface: raw
+
+tasks:
+  - name: Apply renames
+    description: Runs the rename operations that the Bulk Rename pages send. It does nothing when started by hand.

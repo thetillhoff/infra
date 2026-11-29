@@ -17,6 +17,16 @@
     if (json.errors) throw new Error(json.errors.map((e) => e.message).join('; '));
     return json.data;
   }
+  // Starts the task "Apply renames" (it shows in Settings, Tasks) and waits for its end.
+  async function runTask(groups, description, onProgress) {
+    const { runPluginTask: id } = await gql('mutation ($d: String, $ops: Map) { runPluginTask(plugin_id: "bulk-rename", task_name: "Apply renames", description: $d, args_map: { ops: $ops }) }', { d: description, ops: groups });
+    for (;;) {
+      await new Promise((r) => setTimeout(r, 1000));
+      const job = (await gql('query ($id: ID!) { findJob(input: { id: $id }) { status progress error } }', { id })).findJob;
+      if (job?.progress != null) onProgress(Math.round(job.progress * 100));
+      if (!job || ['FINISHED', 'FAILED', 'CANCELLED'].includes(job.status)) return job?.error || (job?.status === 'CANCELLED' ? 'cancelled' : null);
+    }
+  }
   const loadScenes = async () => (await gql(N.Q.scenes)).findScenes.scenes;
 
   document.head.append(el('style', { textContent: `
@@ -102,12 +112,17 @@
     apply.onclick = async () => {
       apply.disabled = true;
       log.textContent = '';
-      const results = await N.applyRename(plan, gql, (m) => (log.textContent += m + '\n'));
-      const bad = results.filter((r) => r.error);
-      log.textContent += `\ndone: ${results.length - bad.length} renamed, ${results.filter((r) => r.titleSynced).length} titles followed, ${bad.length} failed\n`;
-      bad.forEach((r) => (log.textContent += `FAILED ${r.p.stem}: ${r.error}\n`));
-      const text = log.textContent;
-      scenes = await loadScenes();
+      const groups = N.renameGroups(plan);
+      const wanted = plan.filter((p) => p.newStem !== p.stem && !p.problem);
+      let text;
+      try {
+        const error = await runTask(groups, `Rename ${groups.length} files`, (n) => (log.textContent = `task running: ${n}%`));
+        scenes = await loadScenes();
+        // The job does not keep the error of the task, so the result is read from the library.
+        const now = new Map(scenes.flatMap((sc) => sc.files.map((f) => [f.id, f.basename])));
+        const done = wanted.filter((p) => now.get(p.file.id) === p.newStem + N.extOf(p.file.basename)).length;
+        text = `${done} of ${wanted.length} files renamed${error ? `, task: ${error}` : ''}${done < wanted.length ? '. The task log (Settings, Tasks) names the failures.' : ''}`;
+      } catch (e) { text = e.message; scenes = await loadScenes(); }
       draw();
       log.textContent = text; // draw clears the log
     };
@@ -168,16 +183,21 @@
     submit.onclick = async () => {
       submit.disabled = true;
       log.textContent = '';
-      let ok = 0, failed = 0;
-      for (const it of items.filter((x) => choice.has(x.scene.id))) {
-        try { await N.applySync(it, choice.get(it.scene.id), gql, (m) => (log.textContent += m + '\n')); ok++; }
-        catch (e) { failed++; log.textContent += `FAILED scene ${it.scene.id}: ${e.message}\n`; }
-      }
-      log.textContent += `\ndone: ${ok} scenes changed, ${failed} failed\n`;
+      const groups = N.syncGroups(items, choice);
+      const chosen = new Set(choice.keys());
+      let text;
+      let scenesNow = [];
+      try {
+        const error = await runTask(groups, `Sync ${groups.length} names`, (n) => (log.textContent = `task running: ${n}%`));
+        scenesNow = await loadScenes();
+        const left = N.mismatches(scenesNow).filter((m) => chosen.has(m.scene.id)).length;
+        text = `${chosen.size - left} of ${chosen.size} scenes synced${error ? `, task: ${error}` : ''}${left ? '. The task log (Settings, Tasks) names the failures.' : ''}`;
+      } catch (e) { text = e.message; scenesNow = await loadScenes(); }
       choice.clear();
-      items = N.mismatches(await loadScenes());
+      items = N.mismatches(scenesNow);
       cur = 0;
       draw();
+      log.textContent = text;
     };
 
     status.textContent = 'loading scenes...';

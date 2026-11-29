@@ -4,6 +4,12 @@ A Stash UI plugin with two pages. Both change file names on disk with `moveFiles
 
 Settings, Tools, "Scene Tools" gets one button for each page, below the duplicate checker.
 
+## The task
+
+Both pages only plan. "Rename" and "Apply" start the Stash task "Apply renames" (`apply_renames.py`, run by `python3` in the Stash container). The task shows in Settings, Tasks, with progress and a log line for each rename. The page waits for the task and then reads the library again, so it can tell how many renames worked.
+
+A move and the title change after it form one group. A group stops at its first failure, so a title never changes when its file did not move. The task goes on with the next group.
+
 ## /bulk-rename
 
 1. Type a regex. The list shows the file names (without the extension) that match, with the match highlighted.

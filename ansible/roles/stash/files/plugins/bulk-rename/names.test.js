@@ -31,18 +31,17 @@ test('characters that a file name cannot hold become a space in the target', () 
   assert.equal(m.rows[0].stem, 'a b c');
 });
 
-test('applySync: the title wins -> moveFiles keeps folder and extension', async () => {
-  const calls = [];
+test('syncGroups: the title wins -> moveFiles keeps folder and extension', () => {
   const [m] = N.mismatches([scene('1', 'New', [file('10', '/d/sub/old.mkv')])]);
-  await N.applySync(m, 'title', async (q, v) => calls.push([q, v]));
-  assert.deepEqual(calls, [[N.Q.move, { input: { ids: ['10'], destination_folder: '/d/sub', destination_basename: 'New.mkv' } }]]);
+  const [[op]] = N.syncGroups([m], new Map([['1', 'title']]));
+  assert.deepEqual([op.query, op.variables], [N.Q.move, { input: { ids: ['10'], destination_folder: '/d/sub', destination_basename: 'New.mkv' } }]);
 });
 
-test('applySync: the file name wins -> the title is set', async () => {
-  const calls = [];
+test('syncGroups: the file name wins -> the title is set; a row without a choice gives nothing', () => {
   const [m] = N.mismatches([scene('1', 'New', [file('10', '/d/old.mkv')])]);
-  await N.applySync(m, 'file', async (q, v) => calls.push([q, v]));
-  assert.deepEqual(calls, [[N.Q.title, { input: { id: '1', title: 'old' } }]]);
+  const [[op]] = N.syncGroups([m], new Map([['1', 'file']]));
+  assert.deepEqual([op.query, op.variables], [N.Q.title, { input: { id: '1', title: 'old' } }]);
+  assert.deepEqual(N.syncGroups([m], new Map()), []);
 });
 
 const scenes = [
@@ -81,20 +80,14 @@ test('planRename: two files with one target and an empty or bad name are problem
   assert.match(N.planRename(N.findMatches(ss, re2), re2, 'a/b', ss)[0].problem, /cannot hold/);
 });
 
-test('applyRename: moves the file and syncs the title only when it equaled the old name', async () => {
+test('renameGroups: move, then the title only when it equaled the old name', () => {
   const { re } = N.compile('\\s\\[x\\]', false);
-  const calls = [];
-  const plan = N.planRename(N.findMatches(scenes, re), re, '', scenes);
-  const res = await N.applyRename(plan, async (q, v) => calls.push([q === N.Q.move ? 'move' : 'title', v.input]));
-  assert.deepEqual(calls.map((c) => c[0]), ['move', 'title', 'move', 'move']); // scene 2 has two files: title stays
-  assert.deepEqual(res.map((r) => r.titleSynced || false), [true, false, false]);
+  const groups = N.renameGroups(N.planRename(N.findMatches(scenes, re), re, '', scenes));
+  assert.deepEqual(groups.map((g) => g.map((o) => (o.query === N.Q.move ? 'move' : 'title'))), [['move', 'title'], ['move'], ['move']]); // scene 2 has two files: its title stays
 });
 
-test('applyRename: a problem is reported and nothing is sent for it; a failed move does not stop the rest', async () => {
-  const ss = [scene('1', '', [file('1', '/d/a1.mp4'), file('2', '/d/a2.mp4')]), scene('2', '', [file('3', '/d/b1.mp4')])];
+test('renameGroups: a file with a problem gets no operation', () => {
+  const ss = [scene('1', '', [file('1', '/d/a1.mp4'), file('2', '/d/a2.mp4')])];
   const re = N.compile('\\d', false).re;
-  const calls = [];
-  const res = await N.applyRename(N.planRename(N.findMatches(ss, re), re, '', ss), async (q, v) => { calls.push(v.input.ids[0]); if (v.input.ids[0] === '3') throw new Error('boom'); });
-  assert.deepEqual(calls, ['3']);
-  assert.deepEqual(res.map((r) => r.error), ['two files get this name', 'two files get this name', 'boom']);
+  assert.deepEqual(N.renameGroups(N.planRename(N.findMatches(ss, re), re, '', ss)), []);
 });

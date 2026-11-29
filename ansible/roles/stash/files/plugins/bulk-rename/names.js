@@ -43,17 +43,15 @@
 
   const moveInput = (file, stem) => ({ ids: [file.id], destination_folder: dirOf(file.path), destination_basename: stem + extOf(file.basename) });
 
-  // choice 'title': the title wins and the files are renamed. 'file': the file name wins and the title is set.
-  async function applySync(item, choice, gql, log = () => {}) {
-    if (choice === 'file') {
-      log(`run sceneUpdate title of scene ${item.scene.id}`);
-      await gql(Q.title, { input: { id: item.scene.id, title: item.fileTitle } });
-      return;
-    }
-    for (const { file, stem } of item.rows) {
-      log(`run moveFiles ${file.id} -> ${stem + extOf(file.basename)}`);
-      await gql(Q.move, { input: moveInput(file, stem) });
-    }
+  const op = (query, variables, label) => ({ query, variables, label });
+  const moveOp = (file, stem) => op(Q.move, { input: moveInput(file, stem) }, `${file.basename} -> ${stem + extOf(file.basename)}`);
+
+  // The operations for the rows with a choice. choice 'title': the title wins and the files are renamed.
+  // 'file': the file name wins and the title is set. A group is a list that stops at its first failure.
+  function syncGroups(items, choices) {
+    return items.filter((it) => choices.has(it.scene.id)).flatMap((it) => (choices.get(it.scene.id) === 'file'
+      ? [[op(Q.title, { input: { id: it.scene.id, title: it.fileTitle } }, `scene ${it.scene.id} title -> ${it.fileTitle}`)]]
+      : it.rows.map((r) => [moveOp(r.file, r.stem)])));
   }
 
   // ---- regex rename --------------------------------------------------------------------------------
@@ -97,26 +95,17 @@
     });
   }
 
-  // Renames the files without a problem. A scene with one file whose title equals the old name gets the new name as title.
-  async function applyRename(plan, gql, log = () => {}) {
-    const results = [];
-    for (const p of plan.filter((x) => x.newStem !== x.stem)) {
-      if (p.problem) { results.push({ p, error: p.problem }); continue; }
-      try {
-        log(`run moveFiles ${p.file.id} -> ${p.newStem + extOf(p.file.basename)}`);
-        await gql(Q.move, { input: moveInput(p.file, p.newStem) });
-        let titleSynced = false;
-        if (p.scene.files.length === 1 && p.scene.title && safeName(p.scene.title) === p.stem) {
-          await gql(Q.title, { input: { id: p.scene.id, title: p.newStem } });
-          titleSynced = true;
-        }
-        results.push({ p, titleSynced });
-      } catch (e) { results.push({ p, error: e.message }); }
-    }
-    return results;
+  // One group for each file that changes and has no problem: the move, then (when a scene with one file
+  // has a title that equals the old name) the title. The title op runs only after the move succeeded.
+  function renameGroups(plan) {
+    return plan.filter((p) => p.newStem !== p.stem && !p.problem).map((p) => {
+      const group = [moveOp(p.file, p.newStem)];
+      if (p.scene.files.length === 1 && p.scene.title && safeName(p.scene.title) === p.stem) group.push(op(Q.title, { input: { id: p.scene.id, title: p.newStem } }, `scene ${p.scene.id} title -> ${p.newStem}`));
+      return group;
+    });
   }
 
-  const api = { Q, extOf, stemOf, dirOf, safeName, expectedStems, titleFromFiles, mismatches, applySync, compile, findMatches, planRename, applyRename };
+  const api = { Q, extOf, stemOf, dirOf, safeName, expectedStems, titleFromFiles, mismatches, syncGroups, compile, findMatches, planRename, renameGroups };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.Names = api;
 })(typeof window !== 'undefined' ? window : globalThis);
