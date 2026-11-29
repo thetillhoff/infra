@@ -74,7 +74,7 @@
   function bandPill(f) {
     const band = bitrateBand(f);
     if (!band) return '';
-    return el('span', { className: `dm-band dm-band-${band.replace(' ', '-')}`, textContent: band, title: `Bitrate rating: ${bitrateRatio(f).toFixed(1)}x the lean limit of this resolution, after the codec factor` });
+    return el('span', { className: `dm-band dm-band-${band.replace(' ', '-')}`, textContent: band, title: `Bitrate rating: ${bitrateRatio(f).toFixed(1)}x the lean limit of this resolution, after the codec factor and the frame rate (the limit is for 30 fps)` });
   }
 
   // The phash and the oshash of a file, coloured by how alike the other files of the scene are.

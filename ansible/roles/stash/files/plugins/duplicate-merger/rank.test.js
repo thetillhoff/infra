@@ -209,3 +209,13 @@ test('sortBySize puts the largest first and keeps the order of equal sizes', () 
   assert.deepStrictEqual(sortBySize(items, (x) => x.s).map((x) => x.n), ['b', 'a', 'c', 'd']);
   assert.deepStrictEqual(items.map((x) => x.n), ['a', 'b', 'c', 'd']); // the input stays as it was
 });
+
+test('the bitrate rating follows the frame rate: bits per frame count', () => {
+  const { bitrateBand } = require('./rank.js');
+  const hevc = (kbps, fps) => file({ bit_rate: kbps * 1000, frame_rate: fps, video_codec: 'hevc' });
+  assert.equal(bitrateBand(hevc(930, 30)), 'ok');
+  assert.equal(bitrateBand(hevc(930, 60)), 'very low'); // 1.3x the limit of 60 fps
+  assert.equal(bitrateBand(hevc(1860, 60)), 'ok');
+  assert.equal(bitrateBand(hevc(465, 15)), 'ok');
+  assert.equal(bitrateBand(file({ bit_rate: 930000, frame_rate: 0, video_codec: 'hevc' })), 'ok'); // unknown rate counts as 30
+});

@@ -4,6 +4,7 @@
   'use strict';
 
   const MAX_FPS = 30; // same cap as `video shrink`
+  const LIMIT_FPS = 30; // the frame rate at which the lean limit was measured
   const DUR_TOLERANCE = 2; // seconds, same as `video`
   const LEAN_KBPS_720 = 350; // same as `video`: at 720p a bitrate above this is "enough"
   const HD = 1080;
@@ -15,7 +16,9 @@
   // The lean limit was measured on hevc, so other codecs count as hevc. h264 needs more bits for the same quality.
   const CODEC_FACTOR = { h264: 1.4 };
   const BANDS = [['very low', 1.5], ['low', 2.5], ['ok', 6], ['high', 12], ['very high', Infinity]];
-  const bitrateRatio = (f) => (f.bit_rate || 0) / leanBps(f) / (CODEC_FACTOR[f.video_codec] || 1);
+  // The limit was measured at 30 fps. The bits per frame count, so a file at 60 fps needs twice the bits for the same rating.
+const fpsFactor = (f) => (f.frame_rate || LIMIT_FPS) / LIMIT_FPS;
+const bitrateRatio = (f) => (f.bit_rate || 0) / leanBps(f) / (CODEC_FACTOR[f.video_codec] || 1) / fpsFactor(f);
   const bitrateBand = (f) => (f.bit_rate && shortSide(f) ? BANDS.find(([, hi]) => bitrateRatio(f) < hi)[0] : null);
   // More bits help only up to the bottom of the "ok" band, so the ranking and the rating agree.
   const OK_FROM = BANDS[1][1];
