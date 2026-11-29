@@ -90,7 +90,7 @@
   }
   function oshashCell(sim) {
     if (!sim.oshash) return '-';
-    return el('span', { className: `dm-fp${sim.sameOshash ? ' dm-band dm-band-ok' : ''}`, textContent: sim.oshash, title: sim.sameOshash ? 'Another file of this scene has the same oshash: a byte-identical copy' : 'No other file of this scene has this oshash' });
+    return el('span', { className: `dm-fp${sim.sameOshash ? ' dm-band dm-band-ok' : ''}`, textContent: sim.oshash, title: sim.sameOshash ? 'Another file of this scene has the same oshash (same size, same first and last 64 KiB): almost certainly a byte-identical copy, but the middle of the files is not compared' : 'No other file of this scene has this oshash' });
   }
 
   // ---- files that are gone from the disk -------------------------------------------------------

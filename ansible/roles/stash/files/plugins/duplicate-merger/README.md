@@ -39,7 +39,7 @@ The buttons work as in the table above: `Keep (<reason>)` on the suggested file 
 Each file row shows its `phash` and its `oshash`. Stash makes the phash from a montage of frames, so the phash strings of the same video are equal or differ in a few digits.
 
 - Phash: the number in brackets is the distance to the nearest other file of the scene, in bits. The colours are those of the bit rate rating. Green: 0, same picture. Light blue: up to 4. Pale amber: up to 8. Amber: more. These steps are the accuracy levels of the native Duplicate Checker.
-- Oshash: green when another file of the scene has the same oshash. That is a byte-identical copy. Another oshash has no colour, because every changed byte changes it.
+- Oshash: green when another file of the scene has the same oshash. The oshash covers the file size and only the first and the last 64 KiB, so a match is almost certainly a byte-identical copy and not a proof. Another oshash has no colour: the files differ in size, head or tail.
 
 A file without a phash shows "-" and has no colour.
 
