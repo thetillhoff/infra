@@ -1,0 +1,8 @@
+name: Bulk Rename
+description: Pages at /bulk-rename and /name-sync to rename files by regex and to make scene titles and file names equal.
+version: 0.1.0
+
+ui:
+  javascript:
+    - names.js
+    - bulk-rename.js

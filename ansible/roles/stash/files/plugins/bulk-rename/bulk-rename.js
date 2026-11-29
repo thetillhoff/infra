@@ -1,0 +1,213 @@
+// Two pages. /bulk-rename: regex search on file names, then a replacement. /name-sync: scene title or file name wins.
+// All decisions live in names.js; this file draws.
+(function () {
+  'use strict';
+
+  const N = window.Names;
+  const MAX_ROWS = 1000; // a longer list is cut for speed; the count shows the real number
+
+  const el = (tag, props = {}, ...kids) => {
+    const n = Object.assign(document.createElement(tag), props);
+    kids.flat().forEach((k) => n.append(k));
+    return n;
+  };
+  async function gql(query, variables) {
+    const res = await fetch('/graphql', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ query, variables }) });
+    const json = await res.json();
+    if (json.errors) throw new Error(json.errors.map((e) => e.message).join('; '));
+    return json.data;
+  }
+  const loadScenes = async () => (await gql(N.Q.scenes)).findScenes.scenes;
+
+  document.head.append(el('style', { textContent: `
+    .br { max-width: 1300px; margin: 1rem auto; padding: 0 1rem; }
+    .br h2 { font-size: 1.3rem; }
+    .br-form { display: flex; gap: .5rem; align-items: center; flex-wrap: wrap; margin-bottom: .5rem; }
+    .br-form input[type=text] { flex: 1 1 20rem; font-family: monospace; }
+    .br-list { font-family: monospace; font-size: .85rem; line-height: 1.35; }
+    .br-row { white-space: pre-wrap; word-break: break-all; padding: 0 .25rem; }
+    .br-row:nth-child(even) { background: rgba(255,255,255,.04); }
+    .br mark { background: #d9822b; color: #000; padding: 0; }
+    .br-new { color: #62d96b; }
+    .br-bad { color: #ff7373; }
+    .br-muted { opacity: .65; }
+    .br-log { margin-top: .75rem; white-space: pre-wrap; font-size: .85rem; }
+    .br-sync { display: grid; grid-template-columns: 4rem 1fr 1fr; gap: 2px; font-family: monospace; font-size: .85rem; }
+    .br-sync .br-head { font-weight: bold; padding: .2rem .4rem; }
+    .br-cell { padding: .2rem .4rem; border: 2px solid transparent; cursor: pointer; white-space: pre-wrap; word-break: break-all; background: rgba(255,255,255,.04); }
+    .br-cell:hover { background: rgba(255,255,255,.1); }
+    .br-cell.br-active { border-color: #137cbd; background: rgba(19,124,189,.3); }
+    .br-cur { outline: 1px dashed #aaa; }
+  ` }));
+
+  const highlight = (text, ranges) => {
+    const out = [];
+    let at = 0;
+    for (const [a, b] of ranges) { out.push(text.slice(at, a), el('mark', { textContent: text.slice(a, b) })); at = b; }
+    out.push(text.slice(at));
+    return out;
+  };
+  const fileLine = (f) => `${N.dirOf(f.path)}/`;
+  const note = (text, cls = 'br-muted') => el('div', { className: cls, textContent: text });
+
+  // ---- /bulk-rename ----------------------------------------------------------------------------------
+  function mountBulk(root) {
+    let scenes = [];
+    const pattern = el('input', { type: 'text', placeholder: 'regex on the file name, without the extension, for example \\s*\\[[^\\]]*\\]$' });
+    const nocase = el('input', { type: 'checkbox' });
+    const repl = el('input', { type: 'text', placeholder: 'replacement (empty removes the match; $1 and $& work)' });
+    const apply = el('button', { className: 'btn btn-danger', textContent: 'Rename', disabled: true });
+    const status = el('div', { className: 'br-muted' });
+    const list = el('div', { className: 'br-list' });
+    const log = el('div', { className: 'br-log' });
+    const step2 = el('div', {}, el('h2', { textContent: '2. Replace' }), el('div', { className: 'br-form' }, repl, apply));
+    step2.style.display = 'none';
+    const page = el('div', { className: 'br' },
+      el('h2', { textContent: '1. Search file names' }),
+      el('div', { className: 'br-form' }, pattern, el('label', {}, nocase, ' ignore case')),
+      status, step2, list, log);
+    root.append(page);
+
+    let plan = [];
+    function draw() {
+      list.replaceChildren();
+      apply.disabled = true;
+      log.textContent = '';
+      const { re, error } = N.compile(pattern.value, nocase.checked);
+      if (error) { status.textContent = error; status.className = 'br-bad'; step2.style.display = 'none'; return; }
+      status.className = 'br-muted';
+      if (!re) { status.textContent = `${scenes.length} scenes loaded`; step2.style.display = 'none'; return; }
+      const matches = N.findMatches(scenes, re);
+      status.textContent = `${matches.length} file names match`;
+      step2.style.display = matches.length ? '' : 'none';
+      const replacing = !!repl.dataset.touched;
+      plan = replacing ? N.planRename(matches, re, repl.value, scenes) : [];
+      const shown = (replacing ? plan : matches).slice(0, MAX_ROWS);
+      for (const m of shown) {
+        list.append(el('div', { className: 'br-row' },
+          highlight(m.stem, m.ranges),
+          replacing ? el('span', { className: m.problem ? 'br-bad' : 'br-new', textContent: `  ->  ${m.newStem}${m.problem ? `   (${m.problem})` : ''}` }) : '',
+          el('span', { className: 'br-muted', textContent: `   ${fileLine(m.file)}` })));
+      }
+      if (matches.length > MAX_ROWS) list.append(note(`${matches.length - MAX_ROWS} more not shown`));
+      const todo = plan.filter((p) => p.newStem !== p.stem && !p.problem).length;
+      apply.disabled = !todo;
+      apply.textContent = todo ? `Rename ${todo} files` : 'Rename';
+    }
+    pattern.oninput = draw;
+    nocase.onchange = draw;
+    repl.oninput = () => { repl.dataset.touched = '1'; draw(); };
+
+    apply.onclick = async () => {
+      apply.disabled = true;
+      log.textContent = '';
+      const results = await N.applyRename(plan, gql, (m) => (log.textContent += m + '\n'));
+      const bad = results.filter((r) => r.error);
+      log.textContent += `\ndone: ${results.length - bad.length} renamed, ${results.filter((r) => r.titleSynced).length} titles followed, ${bad.length} failed\n`;
+      bad.forEach((r) => (log.textContent += `FAILED ${r.p.stem}: ${r.error}\n`));
+      const text = log.textContent;
+      scenes = await loadScenes();
+      draw();
+      log.textContent = text; // draw clears the log
+    };
+
+    status.textContent = 'loading scenes...';
+    loadScenes().then((s) => { scenes = s; draw(); pattern.focus(); }).catch((e) => { status.textContent = e.message; status.className = 'br-bad'; });
+    return () => page.remove();
+  }
+
+  // ---- /name-sync -----------------------------------------------------------------------------------------
+  function mountSync(root) {
+    let items = [];
+    let cur = 0;
+    const choice = new Map(); // scene id -> 'title' | 'file'
+    const grid = el('div', { className: 'br-sync' });
+    const status = el('div', { className: 'br-muted' });
+    const submit = el('button', { className: 'btn btn-danger', textContent: 'Apply', disabled: true });
+    const log = el('div', { className: 'br-log' });
+    const page = el('div', { className: 'br' },
+      el('h2', { textContent: 'Scene title and file name differ' }),
+      el('div', { className: 'br-form' }, status, submit),
+      note('Click the name that stays. Left: the files get the title as name. Right: the scene gets the file name as title. Keys: Up/Down move, Left/Right choose and move on, Delete clears.'),
+      grid, log);
+    root.append(page);
+
+    const rowsOf = [];
+    function draw() {
+      grid.replaceChildren(el('div', { className: 'br-head', textContent: 'Scene' }), el('div', { className: 'br-head', textContent: 'Scene title (files are renamed)' }), el('div', { className: 'br-head', textContent: 'File name (scene is renamed)' }));
+      rowsOf.length = 0;
+      items.slice(0, MAX_ROWS).forEach((it, i) => {
+        const c = choice.get(it.scene.id);
+        const cls = (side) => `br-cell${c === side ? ' br-active' : ''}${i === cur ? ' br-cur' : ''}`;
+        const set = (side) => () => { cur = i; choice.set(it.scene.id, side); draw(); };
+        grid.append(
+          el('a', { href: `/scenes/${it.scene.id}`, textContent: it.scene.id, className: 'br-muted' }),
+          el('div', { className: cls('title'), textContent: it.rows.length > 1 || it.scene.files.length > 1 ? it.rows.map((r) => r.stem).join('\n') : it.rows[0].stem, onclick: set('title') }),
+          el('div', { className: cls('file'), textContent: it.scene.files.map((f) => N.stemOf(f.basename)).join('\n'), onclick: set('file') }));
+      });
+      const n = [...choice.values()].length;
+      status.textContent = `${items.length} scenes differ, ${n} chosen`;
+      submit.disabled = !n;
+      submit.textContent = n ? `Apply ${n} changes` : 'Apply';
+      grid.querySelector('.br-cur')?.scrollIntoView({ block: 'nearest' });
+    }
+
+    const onKey = (e) => {
+      if (['INPUT', 'TEXTAREA'].includes(document.activeElement?.tagName) || !items.length) return;
+      const it = items[cur];
+      const go = (d) => { cur = Math.max(0, Math.min(Math.min(items.length, MAX_ROWS) - 1, cur + d)); draw(); e.preventDefault(); };
+      if (e.key === 'ArrowDown') go(1);
+      else if (e.key === 'ArrowUp') go(-1);
+      else if (e.key === 'ArrowLeft') { choice.set(it.scene.id, 'title'); go(1); }
+      else if (e.key === 'ArrowRight') { choice.set(it.scene.id, 'file'); go(1); }
+      else if (e.key === 'Delete') { choice.delete(it.scene.id); draw(); }
+    };
+    window.addEventListener('keydown', onKey);
+
+    submit.onclick = async () => {
+      submit.disabled = true;
+      log.textContent = '';
+      let ok = 0, failed = 0;
+      for (const it of items.filter((x) => choice.has(x.scene.id))) {
+        try { await N.applySync(it, choice.get(it.scene.id), gql, (m) => (log.textContent += m + '\n')); ok++; }
+        catch (e) { failed++; log.textContent += `FAILED scene ${it.scene.id}: ${e.message}\n`; }
+      }
+      log.textContent += `\ndone: ${ok} scenes changed, ${failed} failed\n`;
+      choice.clear();
+      items = N.mismatches(await loadScenes());
+      cur = 0;
+      draw();
+    };
+
+    status.textContent = 'loading scenes...';
+    loadScenes().then((s) => { items = N.mismatches(s); draw(); }).catch((e) => { status.textContent = e.message; });
+    return () => { window.removeEventListener('keydown', onKey); page.remove(); };
+  }
+
+  // ---- registration -----------------------------------------------------------------------------------------
+  const PAGES = [['/bulk-rename', 'Rename', mountBulk], ['/name-sync', 'Names', mountSync]];
+
+  // The plugin API has no navigation hook, so the links go into the navbar by DOM. React may redraw the bar, so they are added again when missing.
+  function addNavLinks() {
+    const nav = document.querySelector('.navbar-nav');
+    if (!nav) return;
+    for (const [path, label] of PAGES) {
+      if (nav.querySelector(`.br-nav[data-path="${path}"]`)) continue;
+      const box = el('div', { className: 'col-4 col-sm-3 col-md-2 col-lg-auto nav-link br-nav' },
+        el('a', { href: path, className: 'minimal p-4 p-xl-2 d-flex d-xl-inline-block flex-column justify-content-between align-items-center btn btn-primary', textContent: label }));
+      box.dataset.path = path;
+      nav.append(box);
+    }
+  }
+  new MutationObserver(addNavLinks).observe(document.body, { childList: true, subtree: true });
+
+  for (const [path, , mount] of PAGES) {
+    let dispose = null;
+    const setRef = (node) => {
+      if (node) dispose = mount(node);
+      else { dispose?.(); dispose = null; }
+    };
+    const Page = () => window.PluginApi.React.createElement('div', { ref: setRef });
+    window.PluginApi.register.route(path, Page);
+  }
+})();

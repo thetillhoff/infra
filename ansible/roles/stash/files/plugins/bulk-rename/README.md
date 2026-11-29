@@ -1,0 +1,36 @@
+# Bulk Rename
+
+A Stash UI plugin with two pages. Both change file names on disk with `moveFiles`. A file stays in its folder and keeps its extension.
+
+The navbar gets the links "Rename" and "Names".
+
+## /bulk-rename
+
+1. Type a regex. The list shows the file names (without the extension) that match, with the match highlighted.
+2. Type a replacement. An empty replacement removes the match. `$1` and `$&` work as in `String.replace`. The list shows old and new name.
+
+A new name is not applied, and is marked, when it is empty, has a character that a file name cannot hold, equals the new name of another file in the list, or equals the path of an existing file.
+
+When a scene has one file and its title equals the old name, the title becomes the new name. For a scene with several files the title stays.
+
+## /name-sync
+
+Lists the scenes where a file name differs from the title. A scene with an empty title is not listed, because Stash then shows the file name.
+
+The name that a file should have:
+
+- One file: the title.
+- Several files: the title plus a space and a number (1, 2, and so on), in the order of the file ids.
+- `\ / : * ? " < > |` in a title become a space.
+
+Click the left name to rename the files after the title. Click the right name to set the title to the file name (for several files, the first file without its number). Keys: Up and Down move, Left and Right choose and move on, Delete clears the choice. "Apply" does all chosen rows.
+
+## Limits
+
+- Stash has no event for a rename, so the two names are not kept equal on their own. Run `/name-sync` again after a rename in another tool.
+- A list of more than 1000 rows shows the first 1000. The count is the real number.
+- The extension is not matched. A change of extension is not possible here.
+
+## Tests
+
+`node --test names.test.js`

@@ -33,6 +33,7 @@ services:
       - ./plugins/duplicate-merger:/root/.stash/plugins/duplicate-merger:ro
       - ./plugins/new-video-review:/root/.stash/plugins/new-video-review:ro
       - ./plugins/playback-notice:/root/.stash/plugins/playback-notice:ro
+      - ./plugins/bulk-rename:/root/.stash/plugins/bulk-rename:ro
       ## Point this at your collection.
       # - ./data:/data
       - /mnt/cold/public/videos:/data
