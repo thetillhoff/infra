@@ -96,7 +96,8 @@
     }
     pattern.oninput = draw;
     nocase.onchange = draw;
-    repl.oninput = () => { repl.dataset.touched = '1'; draw(); };
+    // An empty replacement is valid (it removes the match), so the field counts as chosen once the user enters it.
+    repl.onfocus = repl.oninput = () => { repl.dataset.touched = '1'; draw(); };
 
     apply.onclick = async () => {
       apply.disabled = true;
