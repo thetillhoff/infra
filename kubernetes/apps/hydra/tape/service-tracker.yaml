@@ -1,0 +1,12 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: tracker
+  namespace: tape
+# The pods of the handles report here that nobody watches them. The api asks here to start a pod.
+spec:
+  selector:
+    app: tracker
+  ports:
+    - port: 8080
+      targetPort: 8080

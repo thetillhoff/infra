@@ -22,6 +22,7 @@ spec:
         runAsGroup: 10001
         seccompProfile:
           type: RuntimeDefault
+      serviceAccountName: tracker
       imagePullSecrets:
         - name: ghcr-creds
       containers:
@@ -43,6 +44,18 @@ spec:
                 secretKeyRef:
                   name: tape-session
                   key: sessionid
+            # The image of the pods that the manager creates for the handles.
+            - name: POD_IMAGE
+              value: ghcr.io/thetillhoff/tape-stream:20 # {"$imagepolicy": "tape:tape-stream"}
+          ports:
+            - containerPort: 8080
+          # The manager answers 503 when a watcher finished no cycle for 10 minutes.
+          livenessProbe:
+            httpGet:
+              path: /
+              port: 8080
+            periodSeconds: 60
+            failureThreshold: 3
           # Measured with 11 handles: 53Mi memory, 2m CPU.
           resources:
             requests:

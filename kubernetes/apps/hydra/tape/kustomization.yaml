@@ -13,11 +13,17 @@ resources:
   - networkPolicy-default-deny-ingress.yaml
   - networkPolicy-postgres.yaml
   - networkPolicy-api.yaml
+  - networkPolicy-tracker.yaml
+  - networkPolicy-handle-pods.yaml
 
   - service-postgres.yaml
   - statefulSet-postgres.yaml
 
   # The tracker creates its tables at start, so there is no migration job.
+  - serviceAccount-tracker.yaml
+  - role-tracker.yaml
+  - roleBinding-tracker.yaml
+  - service-tracker.yaml
   - deployment-tracker.yaml
   - deployment-api.yaml
   - service-api.yaml
@@ -26,4 +32,6 @@ resources:
   - imagePolicy-tracker.yaml
   - imageRepository-api.yaml
   - imagePolicy-api.yaml
+  - imageRepository-stream.yaml
+  - imagePolicy-stream.yaml
   - imageUpdateAutomation.yaml

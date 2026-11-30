@@ -3,8 +3,8 @@ kind: NetworkPolicy
 metadata:
   name: default-deny-ingress
   namespace: tape
-# Baseline: nothing here accepts traffic unless a policy allows it. The tracker has no
-# listener, so only postgres and the api need an allow rule.
+# Baseline: nothing here accepts traffic unless a policy allows it. Postgres, the api, the
+# control port of the tracker and the pods of the handles each have an allow rule.
 spec:
   podSelector: {}
   policyTypes: [Ingress]
