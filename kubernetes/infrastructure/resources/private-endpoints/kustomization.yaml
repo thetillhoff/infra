@@ -36,10 +36,10 @@ resources:
 - deployment-hubble-proxy.yaml
 - service-hubble.yaml
 
-# trading.internal.thetillhoff.de
-- certificate-trading.yaml
-- deployment-trading-proxy.yaml
-- service-trading.yaml
+# trading.internal.thetillhoff.de (app offline)
+# - certificate-trading.yaml
+# - deployment-trading-proxy.yaml
+# - service-trading.yaml
 
 # fcp-admin.internal.thetillhoff.de
 - certificate-fcp-admin.yaml
@@ -83,10 +83,10 @@ configMapGenerator:
   namespace: private-endpoints
   files:
   - Caddyfile=caddy-config/hubble.Caddyfile
-- name: trading-caddy
-  namespace: private-endpoints
-  files:
-  - Caddyfile=caddy-config/trading.Caddyfile
+# - name: trading-caddy
+#   namespace: private-endpoints
+#   files:
+#   - Caddyfile=caddy-config/trading.Caddyfile
 - name: fcp-admin-caddy
   namespace: private-endpoints
   files:
