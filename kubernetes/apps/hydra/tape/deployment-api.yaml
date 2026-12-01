@@ -42,6 +42,12 @@ spec:
                 secretKeyRef:
                   name: tape-postgres
                   key: dsn
+            # The key that the manager accepts for a start request of a pod.
+            - name: POD_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: tape-pod-key
+                  key: key
           # Gunicorn writes its worker heartbeat files to /tmp.
           volumeMounts:
             - name: tmp

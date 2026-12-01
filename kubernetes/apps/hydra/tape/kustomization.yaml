@@ -9,6 +9,7 @@ resources:
   - ghcr-creds.secret.yaml
   - tape-postgres.secret.yaml
   - tape-session.secret.yaml
+  - tape-pod-key.secret.yaml
 
   - networkPolicy-default-deny-ingress.yaml
   - networkPolicy-postgres.yaml

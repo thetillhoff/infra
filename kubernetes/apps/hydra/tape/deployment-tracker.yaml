@@ -44,6 +44,12 @@ spec:
                 secretKeyRef:
                   name: tape-session
                   key: sessionid
+            # The key of the pod tokens; the api sends it to start a pod.
+            - name: POD_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: tape-pod-key
+                  key: key
             # The image of the pods that the manager creates for the handles.
             - name: POD_IMAGE
               value: ghcr.io/thetillhoff/tape-stream:21 # {"$imagepolicy": "tape:tape-stream"}
