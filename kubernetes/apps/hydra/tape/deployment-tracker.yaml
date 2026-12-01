@@ -46,7 +46,7 @@ spec:
                   key: sessionid
             # The image of the pods that the manager creates for the handles.
             - name: POD_IMAGE
-              value: ghcr.io/thetillhoff/tape-stream:20 # {"$imagepolicy": "tape:tape-stream"}
+              value: ghcr.io/thetillhoff/tape-stream:21 # {"$imagepolicy": "tape:tape-stream"}
           ports:
             - containerPort: 8080
           # The manager answers 503 when a watcher finished no cycle for 10 minutes.
