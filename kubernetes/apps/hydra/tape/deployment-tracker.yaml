@@ -27,7 +27,7 @@ spec:
         - name: ghcr-creds
       containers:
         - name: tracker
-          image: ghcr.io/thetillhoff/tape-tracker:22 # {"$imagepolicy": "tape:tape-tracker"}
+          image: ghcr.io/thetillhoff/tape-tracker:23 # {"$imagepolicy": "tape:tape-tracker"}
           securityContext:
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true
