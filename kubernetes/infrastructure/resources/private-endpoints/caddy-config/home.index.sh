@@ -3,9 +3,9 @@ set -eu
 SELF=home.internal.thetillhoff.de
 
 list_links() {
-  while read -r host; do
+  while read -r host label; do
     [ -z "$host" ] && continue
-    printf '<a href="https://%s"><b>%s</b><span>%s</span></a>\n' "$host" "${host%%.*}" "$host"
+    printf '<a href="https://%s"><b>%s</b><span>%s</span></a>\n' "$host" "${label:-${host%%.*}}" "$host"
   done
 }
 
@@ -36,9 +36,12 @@ render() {
 <main>
 <h1>internal</h1>
 HEAD
-  kubectl get services -n private-endpoints \
-    -o jsonpath='{range .items[*]}{.metadata.annotations.external-dns\.kubernetes\.io/hostname}{"\n"}{end}' \
-    | grep -v '^$' | grep -vx "$SELF" | sort | list_links
+  {
+    kubectl get services -n private-endpoints \
+      -o jsonpath='{range .items[*]}{.metadata.annotations.external-dns\.kubernetes\.io/hostname}{"\n"}{end}'
+    # Stash runs on blackhole (ansible), not in the cluster: static entry, "host label".
+    echo "blackhole.deer-alphard.ts.net stash"
+  } | grep -v '^$' | grep -vx "$SELF" | sort | list_links
 
   echo '<h1>external</h1>'
   hidden=$(kubectl get gateway https-gateway-thetillhoff-de -n gateways \
