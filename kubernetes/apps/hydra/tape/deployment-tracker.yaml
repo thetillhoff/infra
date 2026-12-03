@@ -22,6 +22,8 @@ spec:
         runAsGroup: 10001
         seccompProfile:
           type: RuntimeDefault
+      # Explicit: dropping the field keeps the deprecated serviceAccount of the old spec, and that account is gone.
+      serviceAccountName: default
       imagePullSecrets:
         - name: ghcr-creds
       containers:
