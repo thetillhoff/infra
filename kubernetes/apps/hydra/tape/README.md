@@ -11,8 +11,4 @@ audio or chat. Full recording is not in the cluster.
 - The tracker and the api apply the numbered SQL files of `tracker/migrations/` at start (`store.init`). There is no migration job.
 - One replica with `Recreate`: two trackers at once would write every viewer row twice.
 - Nothing is public. The api is reachable over the tailnet only, through the `tape-proxy` of `private-endpoints`.
-- Handle pods: the manager (service account `tracker`, Role `tracker`) creates a Deployment and a Service per `full` handle,
-  and per handle that someone opens in the live view. The image `tape-stream` comes from `POD_IMAGE` of the tracker.
-  `tape-proxy` routes `/live/<service>/` to the pod. The ResourceQuota limits CPU and memory, not the pod count.
-  Manager port 8080 is open to the api and the handle pods only (`networkPolicy-tracker.yaml`).
 - The memory and CPU values of the tracker are start values. Read `kubectl top` after a day with real handles.
