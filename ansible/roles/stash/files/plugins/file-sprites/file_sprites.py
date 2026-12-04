@@ -1,14 +1,17 @@
 #!/usr/bin/env python3
 # Sprites for every video file, in the folder and the format of Stash 0.32, so that the player and
 # "Clean Generated" of Stash treat them as their own.
+import ctypes
 import json
 import math
 import os
 import shutil
+import signal
 import ssl
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import urllib.request
 import uuid
@@ -18,6 +21,30 @@ DEFAULT_COUNT = 81
 DEFAULT_SIZE = 160
 KEEP_DIR = "file-sprites-keep"
 KEEP_SECONDS = 600  # a younger subfolder can belong to a merge that still runs
+TMP_PREFIX = "file-sprites-tmp-"
+TIMEOUT = 600  # seconds for one ffmpeg call, which reads one frame
+LIBC = ctypes.CDLL(None)
+
+
+class SkipFile(Exception):
+    """A problem of this file only. The run continues."""
+
+
+class TimedOut(Exception):
+    pass
+
+
+def die_with_parent():
+    # PR_SET_PDEATHSIG: a cancel kills the task with SIGKILL, so it cannot stop its commands itself.
+    LIBC.prctl(1, signal.SIGKILL)
+
+
+def check_readable(path):
+    try:
+        with open(path, "rb") as f:
+            f.read(1)
+    except (FileNotFoundError, PermissionError) as e:
+        raise SkipFile(e.strerror) from e
 
 
 def log(level, text):
@@ -66,8 +93,11 @@ def vtt(name, width, height, step, count):
 
 
 # ---- ffmpeg ---------------------------------------------------------------------------------
-def run(args):
-    done = subprocess.run(args, capture_output=True, text=True)
+def run(args, timeout=TIMEOUT):
+    try:
+        done = subprocess.run(args, capture_output=True, text=True, timeout=timeout, preexec_fn=die_with_parent)
+    except subprocess.TimeoutExpired as e:
+        raise TimedOut(f"{args[0]} passed the time limit of {timeout} seconds") from e
     if done.returncode:
         raise RuntimeError(f"{args[0]} failed: {done.stderr.strip()[-400:]}")
     return done.stdout
@@ -109,8 +139,16 @@ def screenshot(source, out, scale, seconds=None, frame=None):
 def make_sprite(file, settings, out_dir):
     """Writes the sprite and the VTT of one file into out_dir and returns both paths."""
     path, oshash = file["path"], file["oshash"]
-    if not os.path.isfile(path):
-        raise RuntimeError("the file is not on the disk")
+    check_readable(path)
+    try:
+        return render(file, settings, out_dir)
+    except Exception:
+        check_readable(path)  # a file that went away during the run is a problem of this file only
+        raise
+
+
+def render(file, settings, out_dir):
+    path, oshash = file["path"], file["oshash"]
     stream, container = probe(path)
     duration = number(stream.get("duration")) or number(container.get("duration"))
     if duration <= 0:
@@ -176,7 +214,8 @@ def targets(generated, oshash):
 
 
 def generate_all(files, settings, generated, overwrite, make=make_sprite):
-    """Returns (made, failed). A sprite that exists is neither, unless overwrite is set."""
+    """Returns (made, skipped). A sprite that exists is neither, unless overwrite is set.
+    SkipFile skips one file. Any other error stops the run."""
     files = [dict(f, oshash=f.get("oshash") or oshash_of(f)) for f in files]
     todo = [f for f in files if overwrite or not all(os.path.exists(t) for t in targets(generated, f["oshash"]))]
     os.makedirs(os.path.join(generated, "vtt"), exist_ok=True)
@@ -184,24 +223,47 @@ def generate_all(files, settings, generated, overwrite, make=make_sprite):
     if workers <= 0:
         workers = (os.cpu_count() or 1) // 4 + 1
 
-    def one(file):
-        with tempfile.TemporaryDirectory(dir=generated, prefix="file-sprites-tmp-") as out_dir:
-            # os.replace makes a new inode: an existing sprite can be a hard link of the keep folder.
-            for source, target in zip(make(file, settings, out_dir), targets(generated, file["oshash"])):
-                os.replace(source, target)
+    stop = threading.Event()
 
-    made = failed = 0
+    def one(file):
+        if stop.is_set():
+            return False
+        try:
+            with tempfile.TemporaryDirectory(dir=generated, prefix=TMP_PREFIX) as out_dir:
+                results = make(file, settings, out_dir)
+                # os.replace makes a new inode: an existing sprite can be a hard link of the keep folder.
+                for source, target in zip(results, targets(generated, file["oshash"])):
+                    os.replace(source, target)
+        except SkipFile:
+            raise
+        except BaseException:
+            stop.set()
+            raise
+        return True
+
+    made = skipped = 0
+    error = None
     with ThreadPoolExecutor(max_workers=workers) as pool:
         jobs = {pool.submit(one, f): f for f in todo}
         for job in as_completed(jobs):
             try:
-                job.result()
-                made += 1
-            except (OSError, RuntimeError, KeyError, ValueError) as e:
-                failed += 1
-                log("e", f"{jobs[job]['path']}: {e}")
-            log("p", str((made + failed) / len(todo)))
-    return made, failed
+                made += job.result()
+            except SkipFile as e:
+                skipped += 1
+                log("w", f"skipped {jobs[job]['path']}: {e}")
+            except Exception as e:
+                error = error or f"stopped at {jobs[job]['path']}: {' '.join(str(e).split())}"  # one line: the log splits at line ends
+            log("p", str((made + skipped) / len(todo)))
+    if error:
+        raise RuntimeError(error)
+    return made, skipped
+
+
+def remove_leftovers(generated):
+    """The frame folders of a cancelled run. Stash runs one job at a time, so no run uses them."""
+    for name in os.listdir(generated):
+        if name.startswith(TMP_PREFIX):
+            shutil.rmtree(os.path.join(generated, name))
 
 
 # ---- keep the sprites over a merge ----------------------------------------------------------
@@ -297,9 +359,10 @@ def handle(data):
     if mode == "purge":
         return {"removed": len(purge(generated, time.time(), bool(args.get("dryRun"))))}
     if mode == "generate":
-        made, failed = generate_all(files_for(gql, args), settings, generated, bool(args.get("overwrite")))
-        log("i", f"{made} sprites made, {failed} failed")
-        return f"{made} sprites made, {failed} failed"
+        remove_leftovers(generated)
+        made, skipped = generate_all(files_for(gql, args), settings, generated, bool(args.get("overwrite")))
+        log("i", f"{made} sprites made, {skipped} files skipped")
+        return f"{made} sprites made, {skipped} files skipped"
     raise RuntimeError(f"unknown mode: {mode}")
 
 

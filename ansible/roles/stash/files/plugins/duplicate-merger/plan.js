@@ -185,26 +185,30 @@
       const merge = () => call('sceneMerge (history, markers, files)', Q.merge, { input: { source: plan.mergeSources, destination: plan.dest.id, play_history: true, o_history: true } });
       await (dry ? merge() : sprites.withKeptSprites(plan.mergeSources, merge));
     }
-    await call('sceneUpdate (primary file)', Q.update, { input: { id: plan.dest.id, primary_file_id: plan.keepFileId } });
-    if (plan.deleteIds.length && !dry) await assertKeeperOnDisk(plan.dest.id, gql, probe, plan.dest.files?.[0]?.id, plan.keepFileId, log);
-    // Empty folders go last, also after a failed move: the kept file may move into the folder of a deleted file.
-    const folders = [];
+    // After the merge the page is out of date, and a second run would fail on the merged scenes.
+    const merged = (e) => Object.assign(e, { merged: plan.mergeSources.length > 0 });
     try {
-      if (plan.deleteIds.length) {
-        await call('deleteFiles (from disk)', Q.deleteFiles, { ids: plan.deleteIds });
-        folders.push(...plan.deleteFolders);
-        if (!dry) await pruneSprites(sprites, log);
-      }
-      if (plan.move) {
-        if (dry) log(`[dry run] would run moveFiles ${JSON.stringify(plan.move)}`);
-        else {
-          await runMove(plan.move, gql, log);
-          folders.push(plan.keeperFolder); // the kept file left its old folder
+      await call('sceneUpdate (primary file)', Q.update, { input: { id: plan.dest.id, primary_file_id: plan.keepFileId } });
+      if (plan.deleteIds.length && !dry) await assertKeeperOnDisk(plan.dest.id, gql, probe, plan.dest.files?.[0]?.id, plan.keepFileId, log);
+      // Empty folders go last, also after a failed move: the kept file may move into the folder of a deleted file.
+      const folders = [];
+      try {
+        if (plan.deleteIds.length) {
+          await call('deleteFiles (from disk)', Q.deleteFiles, { ids: plan.deleteIds });
+          folders.push(...plan.deleteFolders);
+          if (!dry) await pruneSprites(sprites, log);
         }
+        if (plan.move) {
+          if (dry) log(`[dry run] would run moveFiles ${JSON.stringify(plan.move)}`);
+          else {
+            await runMove(plan.move, gql, log);
+            folders.push(plan.keeperFolder); // the kept file left its old folder
+          }
+        }
+      } finally {
+        if (!dry) await pruneFolders(folders, gql, log);
       }
-    } finally {
-      if (!dry) await pruneFolders(folders, gql, log);
-    }
+    } catch (e) { throw merged(e); }
     log(dry ? 'dry run done, nothing changed' : 'done');
   }
 

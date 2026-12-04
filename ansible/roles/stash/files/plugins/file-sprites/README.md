@@ -4,7 +4,13 @@ Stash makes a sprite for the primary file of a scene only. This plugin makes one
 
 ## Task "Generate file sprites"
 
-It makes the missing sprites. Arguments: `sceneIds`, `paths` (without both: all scenes), `fileIds`, `overwrite`. It follows the sprite settings and the number of parallel tasks of Stash. A file that fails goes to the log, and the task continues. It needs the file naming algorithm `OSHASH`.
+It makes the missing sprites. Arguments: `sceneIds`, `paths` (without both: all scenes), `fileIds`, `overwrite`. It follows the sprite settings and the number of parallel tasks of Stash. It needs the file naming algorithm `OSHASH`.
+
+## Errors
+
+A file that is missing or not readable is skipped with a warning, and the task continues. **Any other error stops the task**, also a broken video: remove or repair that file, then run again. Stash shows a plugin task as finished also when it failed, so the reason is in Settings, Logs ("stopped at ..."), and the page shows it as a popup.
+
+One `ffmpeg` call has 10 minutes. A cancel in Stash kills the task and its `ffmpeg` processes. The next run removes the frame folders `<generated>/file-sprites-tmp-*` that a cancel leaves.
 
 ## Operations (`runPluginOperation`)
 

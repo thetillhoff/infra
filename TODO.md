@@ -35,5 +35,4 @@
 - Check after 2026-11-29 that `snapshot-delete` left 2 or 3 snapshots per volume (`kubectl -n longhorn get snapshots.longhorn.io`) and that the 07:40 run did not break the 05:40 `daily` backup. Then check that the disk of node-1 dropped below 60%.
 - Install the spare SSD in blackhole as L2ARC for `cold`: set `<ssd-id>` and remove the `#` of the block in `ansible/roles/fileserver-blackhole/tasks/main.yml`. Purpose: a fast directory walk of the video library. Check with a second `find` run on the library: it must be faster than the first.
 - After the roll-out of `/duplicates` on blackhole: run Generate with sprites once, and check one native merge dialog keeps the sprites of the source scene (`ls -li` in `/mnt/hot/stash/generated/vtt`). Only the call of the dialog was tested.
-- Stash plugin `file-sprites`: add a timeout to each `ffmpeg` call, remove `file-sprites-tmp-*` folders of a cancelled run in `purge`, fail only one file on any error, and catch `FileExistsError` in `restore`.
-- Stash page `/duplicates`: reload the list when a "Keep" fails after the merge, keep ticked boxes when a "file missing" mark arrives, and show a message when "Generate sprite" fails.
+- Stash plugin `file-sprites`: catch `FileExistsError` in `restore` (a Generate run that writes the same sprite at that moment).

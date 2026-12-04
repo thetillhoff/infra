@@ -4,7 +4,7 @@ The page `/duplicates` (Settings, Tools, "Scene Tools", button "Duplicates") lis
 
 A block comes from the duplicate query of Stash (`findDuplicateScenes`) and from each scene with several files. Blocks that share a scene become one. The largest total size comes first, so the work that frees the most space is done first. The controls are those of the native Duplicate Checker (accuracy, length difference, page size), with its defaults. The URL holds them.
 
-Each row has a "Keep" button. In a block of one scene, it makes the file primary and deletes the others. In a block of several scenes, it also combines the metadata and merges the scenes. Both open a dialog that lists the file to keep and the files to delete. **"Keep" deletes every other file of the block.**
+Each row has a "Keep" button. In a block of one scene, it makes the file primary and deletes the others. In a block of several scenes, it also combines the metadata and merges the scenes. Both open a dialog that lists the file to keep and the files to delete. **"Keep" deletes every other file of the block.** When a run fails after the merge, the dialog keeps its log and the page loads the list again.
 
 ## Verdicts
 
@@ -20,7 +20,7 @@ Each condition applies to all files of the block, because Stash chains matches (
 
 ## Compare frames
 
-Each row shows the sprite of its file (plugin `file-sprites`, which this plugin requires). "Generate sprite" makes a missing one. "Compare frames" shows the sprites of a block one below the other. The frames of two files line up only when their lengths are equal.
+Each row shows the sprite of its file (plugin `file-sprites`, which this plugin requires). "Generate sprite" makes a missing one, and shows why when it cannot. "Compare frames" shows the sprites of a block one below the other. The frames of two files line up only when their lengths are equal.
 
 A merge keeps the sprites, and a delete removes them (`file-sprites`).
 

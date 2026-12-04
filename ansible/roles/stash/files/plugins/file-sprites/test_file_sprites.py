@@ -1,8 +1,13 @@
 import os
+import signal
+import subprocess
+import sys
 import tempfile
+import time
 import unittest
+from unittest import mock
 
-from file_sprites import generate_all, keep, purge, restore, select_files, sprite_count, vtt
+from file_sprites import SkipFile, check_readable, generate_all, keep, purge, remove_leftovers, restore, run, select_files, sprite_count, vtt
 
 DEFAULT = {"useCustomSpriteInterval": False, "spriteInterval": 30, "minimumSprites": 10, "maximumSprites": 500}
 
@@ -101,11 +106,11 @@ class FileTest(unittest.TestCase):
         purge(self.tmp, now=2000.0, dry_run=False)
         self.assertEqual(os.listdir(folder), [young])
 
-    def test_a_failed_file_is_counted_and_the_run_continues(self):
+    def test_a_missing_file_is_counted_and_the_run_continues(self):
         def make(f, settings, out_dir):
             if f["id"] == "10":
                 fake_sprite(out_dir)
-                raise RuntimeError("broken")
+                raise SkipFile("gone")
             return fake_sprite(out_dir)
 
         files = [file("10", "/a", "h1"), file("12", "/b", "h2")]
@@ -126,6 +131,77 @@ class FileTest(unittest.TestCase):
         self.assertEqual(generate_all([file("10", "/a", "h1")], {"parallelTasks": 1}, self.tmp, False, make), (0, 0))
         self.assertEqual(generate_all([file("10", "/a", "h1")], {"parallelTasks": 1}, self.tmp, True, make), (1, 0))
         self.assertEqual(made, ["10"])
+
+    def test_any_other_error_stops_the_run(self):
+        made = []
+
+        def make(f, settings, out_dir):
+            made.append(f["id"])
+            raise OSError(28, "No space left on device")
+
+        files = [file("10", "/a", "h1"), file("12", "/b", "h2")]
+        with self.assertRaisesRegex(RuntimeError, "stopped at /a: .*No space left"):
+            generate_all(files, {"parallelTasks": 1}, self.tmp, False, make)
+        self.assertEqual(made, ["10"])
+        self.assertEqual(os.listdir(os.path.join(self.tmp, "vtt")), [])
+
+    def test_only_a_missing_or_unreadable_file_is_skipped(self):
+        with self.assertRaises(SkipFile):
+            check_readable(os.path.join(self.tmp, "nothing.mp4"))
+        with mock.patch("builtins.open", side_effect=PermissionError(13, "Permission denied")):
+            with self.assertRaises(SkipFile):
+                check_readable("/x")
+        with mock.patch("builtins.open", side_effect=OSError(5, "Input/output error")):
+            with self.assertRaises(OSError) as caught:
+                check_readable("/x")
+            self.assertNotIsInstance(caught.exception, SkipFile)
+
+    def test_leftover_frame_folders_are_removed(self):
+        os.makedirs(os.path.join(self.tmp, "file-sprites-tmp-abc"))
+        remove_leftovers(self.tmp)
+        self.assertEqual(os.listdir(self.tmp), ["vtt"])
+
+
+def running(marker):
+    found = []
+    for pid in filter(str.isdigit, os.listdir("/proc")):
+        try:
+            with open(f"/proc/{pid}/stat") as f:
+                state = f.read().rsplit(") ", 1)[1][0]
+            with open(f"/proc/{pid}/cmdline", "rb") as f:
+                if f.read().split(b"\0")[:2] == [b"sleep", marker.encode()] and state != "Z":
+                    found.append(int(pid))
+        except OSError:
+            pass
+    return found
+
+
+def wait_for(condition):
+    for _ in range(100):
+        if condition():
+            return True
+        time.sleep(0.05)
+    return False
+
+
+class ProcessTest(unittest.TestCase):
+    def test_a_command_over_the_time_limit_fails(self):
+        with self.assertRaisesRegex(Exception, "time limit"):
+            run(["sleep", "5"], timeout=0.2)
+
+    def test_a_killed_task_takes_its_commands_with_it(self):
+        here = os.path.dirname(os.path.abspath(__file__))
+        code = f"import sys, threading; sys.path.insert(0, {here!r}); from file_sprites import run; t = threading.Thread(target=run, args=(['sleep', '31.7'],)); t.start(); t.join()"
+        task = subprocess.Popen([sys.executable, "-c", code])
+        try:
+            self.assertTrue(wait_for(lambda: running("31.7")))
+            task.send_signal(signal.SIGKILL)
+            task.wait()
+            self.assertTrue(wait_for(lambda: not running("31.7")))
+        finally:
+            task.kill()
+            for pid in running("31.7"):
+                os.kill(pid, signal.SIGKILL)
 
 
 if __name__ == "__main__":

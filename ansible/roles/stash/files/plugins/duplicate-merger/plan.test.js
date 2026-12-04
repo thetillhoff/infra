@@ -371,3 +371,16 @@ for (const [what, now] of [['moved away', ['10', '20']], ['added', ['10', '20', 
     assert.deepEqual(calls[0][1], { ids: ['1', '2'] });
   });
 }
+
+test('a failure after the merge says that the scenes are merged already', async () => {
+  const { scenes, r, conflicts } = setup();
+  const inner = fakeGql();
+  const gql = async (q, v) => { if (q === Q.deleteFiles) throw new Error('permission denied'); return inner.gql(q, v); };
+  await assert.rejects(runPlan(buildPlan(scenes, r.keeper, r.losers, conflicts), gql, () => {}, false, ok), (e) => e.merged === true && /permission denied/.test(e.message));
+});
+
+test('a failure before the merge leaves the run repeatable', async () => {
+  const { scenes, r, conflicts } = setup();
+  const { gql } = fakeGql({ dropTag: true });
+  await assert.rejects(runPlan(buildPlan(scenes, r.keeper, r.losers, conflicts), gql, () => {}, false, ok), (e) => !e.merged);
+});

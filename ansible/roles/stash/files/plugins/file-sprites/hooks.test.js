@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert');
-const { planGenerate, needsPrune, withKept } = require('./hooks.js');
+const { planGenerate, needsPrune, withKept, taskError } = require('./hooks.js');
 
 test('without sprites the request stays as it is', () => {
   assert.deepEqual(planGenerate({ covers: true }), { forward: { covers: true }, sprites: null });
@@ -49,4 +49,12 @@ test('a failed keep does not stop the merge', async () => {
 test('a failed restore does not hide the result of the merge', async () => {
   const ops = { keep: async () => 't', restore: async () => { throw new Error('x'); } };
   assert.equal(await withKept(['2'], async () => 'done', ops), 'done');
+});
+
+test('the error of a stopped task is read from the log', () => {
+  const log = (time, level, message) => ({ time, level, message });
+  const logs = [log('2026-01-01T10:00:05Z', 'Info', 'x'), log('2026-01-01T10:00:04Z', 'Error', '[Plugin / File Sprites] stopped at /a.mp4: no video stream'), log('2026-01-01T09:00:00Z', 'Error', '[Plugin / File Sprites] stopped at /old.mp4: x')];
+  assert.equal(taskError(logs, '2026-01-01T10:00:00Z'), 'stopped at /a.mp4: no video stream');
+  assert.equal(taskError(logs, '2026-01-01T10:00:04Z'), null);
+  assert.equal(taskError([log('2026-01-01T10:00:05Z', 'Error', '[Plugin / Other] stopped at /a: x')], ''), null);
 });

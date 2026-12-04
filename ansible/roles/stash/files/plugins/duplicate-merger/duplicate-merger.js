@@ -199,7 +199,7 @@
   }
 
   // ---- confirm dialog -------------------------------------------------------------------------
-  function openModal(scenes, keepFileId, done) {
+  function openModal(scenes, keepFileId, done, stale) {
     const auto = pickKeeper(scenes);
     const all = scenes.flatMap((scene) => scene.files.map((file) => ({ scene, file })));
     const keeper = all.find((c) => c.file.id === keepFileId);
@@ -236,7 +236,10 @@
       } catch (e) {
         log.textContent += `ERROR: ${e.message}\n`;
         if (e.partial) done(); // the merge is done, only the move failed
-        else refresh(); // a failed run stopped before any delete, so it can be retried
+        else if (e.merged) {
+          log.textContent += 'The scenes are merged already. The list is loaded again: start from there.\n';
+          stale();
+        } else refresh(); // nothing was merged or deleted, so the run can be repeated
       }
     };
 
@@ -312,21 +315,24 @@
     const url = spriteUrl(file);
     if (!url) return el('span', { textContent: 'no sprite (no oshash)' });
     const box = el('div');
-    const load = (src) => box.replaceChildren(el('img', { className: 'dm-sprite', src, loading: 'lazy', alt: `Frames of ${file.basename}`, onerror: missing }));
-    function missing() {
+    const load = (src, why) => box.replaceChildren(el('img', { className: 'dm-sprite', src, loading: 'lazy', alt: `Frames of ${file.basename}`, onerror: () => missing(why) }));
+    function missing(why) {
       const make = el('button', { type: 'button', className: 'btn btn-secondary btn-sm', textContent: 'Generate sprite' });
       make.onclick = async () => {
         make.disabled = true;
         try {
           if (!window.FileSprites) throw new Error('the plugin File Sprites is not active');
-          await followJob(await window.FileSprites.generate({ sceneIds: [scene.id], fileIds: [file.id], overwrite: false }), make, 'Generating');
-          load(`${url}?t=${Date.now()}`);
+          const job = await window.FileSprites.generate({ sceneIds: [scene.id], fileIds: [file.id], overwrite: false });
+          await followJob(job.id, make, 'Generating');
+          load(`${url}?t=${Date.now()}`, (await job.done) || 'no sprite was made, see Settings, Logs');
         } catch (e) {
           make.disabled = false;
           make.textContent = `Failed: ${e.message}`;
         }
       };
-      box.replaceChildren(el('div', { textContent: 'no sprite' }), make);
+      const reason = el('div', { className: 'dm-manual', textContent: why || '' });
+      reason.setAttribute('role', 'status');
+      box.replaceChildren(el('div', { textContent: 'no sprite' }), why ? reason : '', make);
     }
     load(url);
     return box;
@@ -370,14 +376,17 @@
     split.onclick = () => openSplitModal(splitScene(), chosen().map((c) => c.file), actions.reload);
 
     const rows = block.files.map(({ scene, file }) => {
-      const box = el('input', { type: 'checkbox', onchange: () => (split.disabled = !splitScene()) });
+      const box = el('input', { type: 'checkbox', checked: actions.selected.has(file.id), onchange: () => {
+        if (box.checked) actions.selected.add(file.id); else actions.selected.delete(file.id);
+        split.disabled = !splitScene();
+      } });
       box.setAttribute('aria-label', `Select ${file.basename} to split off`);
       boxes.set(file.id, box);
       const suggested = file.id === suggestedId;
       const keep = el('button', { type: 'button', className: `btn ${suggested ? 'btn-success' : 'btn-secondary'} dm-keep`, textContent: suggested ? `Keep (${auto.trail.join(', ') || 'suggested'})` : 'Keep this' });
       keep.dataset.dmKeep = file.id;
       if (file.missing) { keep.disabled = true; keep.title = 'This file is not on the disk'; }
-      keep.onclick = () => (block.scenes.length > 1 ? openModal(block.scenes, file.id, () => actions.resolved(block)) : openCleanupModal(scene, file.id, () => actions.resolved(block)));
+      keep.onclick = () => (block.scenes.length > 1 ? openModal(block.scenes, file.id, () => actions.resolved(block), () => actions.reload('A merge was done, but not the whole run. Check that video.')) : openCleanupModal(scene, file.id, () => actions.resolved(block)));
       const cells = [
         box,
         spriteCell(scene, file),
@@ -396,6 +405,7 @@
       return el('tr', {}, cells.map((c) => el('td', {}, c)));
     });
 
+    split.disabled = !splitScene();
     const title = block.scenes.find((s) => s.title)?.title || files[0].basename;
     const mark = rating.suggest ? 'dm-band-ok' : 'dm-band-very-low';
     return el('section', { className: 'dm-block' },
@@ -456,6 +466,7 @@
       const mine = ++seq; // an answer for an older setting is ignored
       status.textContent = 'Searching for duplicates...';
       probed.clear(); // the new scene objects carry no "missing" mark yet
+      actions.selected.clear();
       list.replaceChildren();
       pager.replaceChildren();
       try {
@@ -472,6 +483,7 @@
     }
 
     const actions = {
+      selected: new Set(), // file ids that are ticked for a split
       resolved: (block) => { blocks = blocks.filter((b) => b !== block); note.textContent = ''; draw(); saveUrl(); },
       reload: (text) => { note.textContent = text || ''; load(); },
     };
