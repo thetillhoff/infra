@@ -1,7 +1,7 @@
 #!/bin/bash
 set -euo pipefail
 LABEL="weekly-$(date +%Y%m%d_%H%M%S)"
-KEEP=8
+KEEP=4
 
 for pool in hot cold; do
   zfs snapshot -r "${pool}@${LABEL}"

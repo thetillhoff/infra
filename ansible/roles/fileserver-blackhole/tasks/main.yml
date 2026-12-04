@@ -72,7 +72,7 @@
 #     extra_zfs_properties:
 #       secondarycache: metadata
 
-# Weekly ZFS snapshots (keep last 8)
+# Weekly ZFS snapshots (retention: KEEP in the script)
 - copy:
     src: zfs-weekly-snapshot.sh
     dest: /usr/local/bin/zfs-weekly-snapshot.sh
