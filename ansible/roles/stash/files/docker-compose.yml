@@ -62,16 +62,19 @@ services:
     configs:
       - source: Caddyfile
         target: /etc/caddy/Caddyfile
-    #command: caddy reverse-proxy --internal-certs --from blackhole.deer-alphard.ts.net --to stash
-    #command: caddy reverse-proxy --internal-certs --from blackhole.lan --to stash
-    #command: caddy reverse-proxy --internal-certs --from blackhole.lan --from blackhole.deer-alphard.ts.net --to stash
     volumes:
       - /etc/localtime:/etc/localtime:ro
+      # Caddy gets the certificate of the ts.net name from tailscaled of the host.
+      - /var/run/tailscale:/var/run/tailscale
 
 configs:
   Caddyfile:
+    # The ts.net certificate needs "HTTPS Certificates" enabled in the Tailscale admin console.
     content: |
-      blackhole.lan, blackhole.deer-alphard.ts.net {
+      blackhole.deer-alphard.ts.net {
+        reverse_proxy stash
+      }
+      blackhole.lan {
         reverse_proxy stash
         tls internal
       }
