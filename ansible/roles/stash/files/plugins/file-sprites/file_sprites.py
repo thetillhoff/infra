@@ -24,10 +24,15 @@ KEEP_SECONDS = 600  # a younger subfolder can belong to a merge that still runs
 TMP_PREFIX = "file-sprites-tmp-"
 TIMEOUT = 600  # seconds for one ffmpeg call, which reads one frame
 LIBC = ctypes.CDLL(None)
+BROKEN = "Invalid data found when processing input"  # ffmpeg and ffprobe say this about a damaged file
 
 
 class SkipFile(Exception):
     """A problem of this file only. The run continues."""
+
+
+def broken(why):
+    return SkipFile(f"broken video: {why}")
 
 
 class TimedOut(Exception):
@@ -99,6 +104,8 @@ def run(args, timeout=TIMEOUT):
     except subprocess.TimeoutExpired as e:
         raise TimedOut(f"{args[0]} passed the time limit of {timeout} seconds") from e
     if done.returncode:
+        if BROKEN in done.stderr:
+            raise broken(done.stderr.strip()[-400:])
         raise RuntimeError(f"{args[0]} failed: {done.stderr.strip()[-400:]}")
     return done.stdout
 
@@ -108,7 +115,7 @@ def probe(path, count_frames=False):
     data = json.loads(run(args + (["-count_frames"] if count_frames else []) + [path]))
     stream = next((s for s in data["streams"] if s.get("codec_type") == "video" and not s.get("disposition", {}).get("attached_pic")), None)
     if not stream:
-        raise RuntimeError("no video stream")
+        raise broken("no video stream")
     return stream, data.get("format", {})
 
 
@@ -128,12 +135,15 @@ def screenshot(source, out, scale, seconds=None, frame=None):
     else:
         try:
             run(base + ["-ss", str(seconds), "-i", source, "-vf", scale] + output)
-        except RuntimeError:
-            pass
-        if not os.path.exists(out):  # the fast seek failed: seek accurately
+            failed = False
+        except (RuntimeError, SkipFile):
+            failed = True
+        if failed or not os.path.exists(out):  # the fast seek failed: seek accurately
+            if os.path.exists(out):
+                os.remove(out)
             run(base + ["-i", source, "-ss", str(seconds), "-vf", scale] + output)
     if not os.path.exists(out):
-        raise RuntimeError("ffmpeg wrote no frame")
+        raise broken("ffmpeg wrote no frame")
 
 
 def make_sprite(file, settings, out_dir):
@@ -152,7 +162,7 @@ def render(file, settings, out_dir):
     stream, container = probe(path)
     duration = number(stream.get("duration")) or number(container.get("duration"))
     if duration <= 0:
-        raise RuntimeError("the duration is 0")
+        raise broken("the duration is 0")
     fps = round(number(stream.get("avg_frame_rate")), 2) or number(stream.get("r_frame_rate"))
     frames = int(number(stream.get("nb_frames")))
     count = sprite_count(duration, settings)
@@ -162,7 +172,7 @@ def render(file, settings, out_dir):
         frames = int(number(probe(path, count_frames=True)[0].get("nb_read_frames"))) or frames
     frames = frames or int(fps * duration)
     if not frames or not fps:
-        raise RuntimeError("the number of frames or the frame rate is 0")
+        raise broken("the number of frames or the frame rate is 0")
     portrait = int(stream.get("height", 0)) > int(stream.get("width", 0))
     scale = f"scale=-2:{size}" if portrait and not short else f"scale={size}:-2"
     for i in range(count):
@@ -250,7 +260,7 @@ def generate_all(files, settings, generated, overwrite, make=make_sprite):
                 made += job.result()
             except SkipFile as e:
                 skipped += 1
-                log("w", f"skipped {jobs[job]['path']}: {e}")
+                log("w", f"skipped {jobs[job]['path']}: {' '.join(str(e).split())}")
             except Exception as e:
                 error = error or f"stopped at {jobs[job]['path']}: {' '.join(str(e).split())}"  # one line: the log splits at line ends
             log("p", str((made + skipped) / len(todo)))

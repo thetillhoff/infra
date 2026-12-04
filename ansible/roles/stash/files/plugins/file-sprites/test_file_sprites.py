@@ -7,7 +7,7 @@ import time
 import unittest
 from unittest import mock
 
-from file_sprites import SkipFile, check_readable, generate_all, keep, purge, remove_leftovers, restore, run, select_files, sprite_count, vtt
+from file_sprites import SkipFile, check_readable, generate_all, keep, probe, purge, remove_leftovers, restore, run, screenshot, select_files, sprite_count, vtt
 
 DEFAULT = {"useCustomSpriteInterval": False, "spriteInterval": 30, "minimumSprites": 10, "maximumSprites": 500}
 
@@ -188,6 +188,40 @@ class ProcessTest(unittest.TestCase):
     def test_a_command_over_the_time_limit_fails(self):
         with self.assertRaisesRegex(Exception, "time limit"):
             run(["sleep", "5"], timeout=0.2)
+
+    # The error lines below are copied from the ffmpeg and ffprobe of the Stash image.
+    def fail(self, text):
+        return run(["sh", "-c", 'printf "%s\\n" "$0" >&2; exit 1', text])
+
+    def test_a_broken_video_is_a_problem_of_that_file_only(self):
+        with self.assertRaisesRegex(SkipFile, "broken video"):
+            self.fail("[mov,mp4,m4a,3gp,3g2,mj2 @ 0x7fee9a98d380] moov atom not found\nrandom.mp4: Invalid data found when processing input")
+
+    def test_a_full_disk_is_not_a_broken_video(self):
+        with self.assertRaises(RuntimeError) as caught:
+            self.fail("[out#0/image2 @ 0x7f454b2507c0] Task finished with error code: -28 (No space left on device)")
+        self.assertNotIsInstance(caught.exception, SkipFile)
+
+    def test_a_file_without_a_video_stream_or_without_a_frame_is_broken(self):
+        with mock.patch("file_sprites.run", return_value='{"streams": [{"codec_type": "audio"}]}'):
+            with self.assertRaisesRegex(SkipFile, "no video stream"):
+                probe("/data/audio.mp4")
+        with tempfile.TemporaryDirectory() as tmp, mock.patch("file_sprites.run"):  # ffmpeg exits 0 and writes nothing
+            with self.assertRaisesRegex(SkipFile, "no frame"):
+                screenshot("/data/cut.mp4", os.path.join(tmp, "o.bmp"), "scale=160:-2", seconds=12)
+
+    def test_a_failed_fast_seek_does_not_keep_a_half_frame(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            out = os.path.join(tmp, "o.bmp")
+
+            def half(args, timeout=0):
+                with open(out, "w") as f:
+                    f.write("half")
+                raise RuntimeError("No space left on device")
+
+            with mock.patch("file_sprites.run", side_effect=half):
+                with self.assertRaisesRegex(RuntimeError, "No space left"):
+                    screenshot("/data/a.mp4", out, "scale=160:-2", seconds=1)
 
     def test_a_killed_task_takes_its_commands_with_it(self):
         here = os.path.dirname(os.path.abspath(__file__))
