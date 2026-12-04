@@ -18,6 +18,8 @@
     scenes: `query ($ids: [ID!]) { findScenes(ids: $ids, filter: { per_page: -1 }) { scenes { ${SCENE_FIELDS} } } }`,
     update: `mutation ($input: SceneUpdateInput!) { sceneUpdate(input: $input) { id } }`,
     merge: `mutation ($input: SceneMergeInput!) { sceneMerge(input: $input) { id } }`,
+    duplicates: `query ($distance: Int, $duration: Float) { findDuplicateScenes(distance: $distance, duration_diff: $duration) { ${SCENE_FIELDS} } }`,
+    noPhash: `query { findScenes(scene_filter: { is_missing: "phash" }, filter: { per_page: 1 }) { count } }`,
     phash: `mutation { metadataGenerate(input: { phashes: true }) }`, // overwrite is off: only scenes without a phash
     jobs: `query { jobQueue { id status progress } }`,
     deleteFiles: `mutation ($ids: [ID!]!) { deleteFiles(ids: $ids) }`,
@@ -53,6 +55,12 @@
       log(`run Remove empty folders ${JSON.stringify(list)}`);
       await gql(Q.prune, { d: 'Remove empty folders after a delete', folders: list });
     } catch (e) { log(`empty folders were not removed: ${e.message}`); }
+  }
+
+  // The plugin file-sprites in the page. Without it nothing is kept and nothing is pruned.
+  const NO_SPRITES = { withKeptSprites: (ids, run) => run(), prune: async () => {} };
+  async function pruneSprites(sprites, log) {
+    try { await sprites.prune(); } catch (e) { log(`sprites of the deleted files were not removed: ${e.message}`); }
   }
 
   // Runs after the delete, so the name and the folder of a deleted file are free. A failure here
@@ -150,7 +158,7 @@
   }
 
   // Runs the plan. Every mutation goes through `call`; with dry=true nothing is sent.
-  async function runPlan(plan, gql, log, dry, probe) {
+  async function runPlan(plan, gql, log, dry, probe, sprites = NO_SPRITES) {
     const call = async (label, q, v) => {
       log(`${dry ? '[dry run] would run' : 'run'} ${label} ${JSON.stringify(v)}`);
       return dry ? null : gql(q, v);
@@ -164,8 +172,10 @@
       if (lost.length) throw new Error(`aborted before any delete: ${lost.length} tag/performer id(s) missing after update: ${lost.join(',')}`);
       log('check ok: all tags and performers are on the destination');
     }
-    if (plan.mergeSources.length)
-      await call('sceneMerge (history, markers, files)', Q.merge, { input: { source: plan.mergeSources, destination: plan.dest.id, play_history: true, o_history: true } });
+    if (plan.mergeSources.length) {
+      const merge = () => call('sceneMerge (history, markers, files)', Q.merge, { input: { source: plan.mergeSources, destination: plan.dest.id, play_history: true, o_history: true } });
+      await (dry ? merge() : sprites.withKeptSprites(plan.mergeSources, merge));
+    }
     await call('sceneUpdate (primary file)', Q.update, { input: { id: plan.dest.id, primary_file_id: plan.keepFileId } });
     if (plan.deleteIds.length && !dry) await assertKeeperOnDisk(plan.dest.id, gql, probe, plan.dest.files?.[0]?.id, plan.keepFileId, log);
     // Empty folders go last, also after a failed move: the kept file may move into the folder of a deleted file.
@@ -174,6 +184,7 @@
       if (plan.deleteIds.length) {
         await call('deleteFiles (from disk)', Q.deleteFiles, { ids: plan.deleteIds });
         folders.push(...plan.deleteFolders);
+        if (!dry) await pruneSprites(sprites, log);
       }
       if (plan.move) {
         if (dry) log(`[dry run] would run moveFiles ${JSON.stringify(plan.move)}`);
@@ -191,7 +202,7 @@
   // A scene that holds several files (made by the native Merge): keep one file, delete the rest.
   // It reads the scene again first, so a run that repeats an earlier one (or works on a stale page)
   // deletes only the files that still exist and never fails on a record that is gone.
-  async function runCleanup(scene, keepFileId, gql, log, move = {}, probe) {
+  async function runCleanup(scene, keepFileId, gql, log, move = {}, probe, sprites = NO_SPRITES) {
     const fresh = (await gql(Q.scenes, { ids: [scene.id] })).findScenes.scenes[0];
     const have = (fresh?.files || []).map((f) => f.id);
     if (!have.includes(keepFileId)) throw new Error('The file to keep is not in this scene any more. Reload the page.');
@@ -210,6 +221,7 @@
         await assertKeeperOnDisk(scene.id, gql, probe, have[0], keepFileId, log);
         log(`run deleteFiles ${deleteIds.join(',')}`);
         await gql(Q.deleteFiles, { ids: deleteIds });
+        await pruneSprites(sprites, log);
         folders.push(...scene.files.filter((f) => deleteIds.includes(f.id)).map((f) => dirOf(f.path)));
       }
       if (input) {

@@ -1,9 +1,12 @@
 name: Duplicate Merger
-description: Adds "Keep this" to the native Scene Duplicate Checker. Ranks the files, combines the metadata, merges, and deletes the other files.
-version: 0.2.0
+description: The page /duplicates. Ranks the files of each duplicate, combines the metadata, merges, and deletes the other files.
+version: 0.3.0
 
 ui:
+  requires:
+    - file-sprites
   javascript:
     - rank.js
+    - groups.js
     - plan.js
     - duplicate-merger.js

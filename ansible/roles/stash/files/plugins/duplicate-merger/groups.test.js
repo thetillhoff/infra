@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert');
-const { buildBlocks, verdict } = require('./groups.js');
+const { buildBlocks, verdict, pageParams, clampPage } = require('./groups.js');
 
 const file = (id, o = {}) => ({ id, duration: 600, size: 1, ...o, fingerprints: [{ type: 'phash', value: o.ph ?? 'ff00' }, { type: 'oshash', value: o.os ?? id }].filter((x) => x.value) });
 const sc = (id, ...files) => ({ id, files });
@@ -33,4 +33,15 @@ test('verdicts', () => {
 test('only identical and same get a suggestion', () => {
   assert.deepEqual(verdict([file('1'), file('2')]), { key: 'same', label: 'Same video', suggest: true });
   assert.deepEqual(verdict([file('1'), file('2', { duration: 700 })]), { key: 'length', label: 'Check: length differs', suggest: false });
+});
+
+test('page parameters have the native defaults', () => {
+  assert.deepEqual(pageParams(''), { distance: 0, durationDiff: 1, size: 20, page: 1 });
+  assert.deepEqual(pageParams('?distance=8&durationDiff=-1&size=50&page=3'), { distance: 8, durationDiff: -1, size: 50, page: 3 });
+  assert.deepEqual(pageParams('?distance=x&size=0&page=-2'), { distance: 0, durationDiff: 1, size: 20, page: 1 });
+});
+test('a page past the end shows the last page', () => {
+  assert.equal(clampPage(2, 10, 10), 1);
+  assert.equal(clampPage(2, 11, 10), 2);
+  assert.equal(clampPage(1, 0, 10), 1);
 });

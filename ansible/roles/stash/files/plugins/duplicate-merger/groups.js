@@ -2,7 +2,7 @@
 (function (root) {
   'use strict';
 
-  const { totalSize, sortBySize, phashDistance } = typeof require === 'function' ? require('./rank.js') : root.DupRank;
+  const { totalSize, sortBySize, phashDistance, fingerprint } = typeof require === 'function' ? require('./rank.js') : root.DupRank;
   const MAX_LENGTH_DIFF = 2; // seconds, as the "longer duration" rule
   const MAX_DISTANCE = 4; // the accuracy "High" of Stash
 
@@ -19,7 +19,6 @@
     return sortBySize(blocks.map((b) => [...b.values()]), totalSize).map((scenes) => ({ scenes, files: scenes.flatMap((scene) => scene.files.map((file) => ({ scene, file }))) }));
   }
 
-  const fingerprint = (file, type) => (file.fingerprints || []).find((x) => x.type === type)?.value ?? null;
   const result = (key, label, suggest) => ({ key, label, suggest });
 
   // Each condition applies to all files, because Stash chains matches. The first match wins.
@@ -34,7 +33,18 @@
     return result('same', 'Same video', true);
   }
 
-  const api = { buildBlocks, verdict };
+  // The URL parameters and defaults of the native Duplicate Checker.
+  function pageParams(search) {
+    const query = new URLSearchParams(search);
+    const read = (key, fallback, min) => {
+      const n = Number.parseFloat(query.get(key) ?? '');
+      return Number.isFinite(n) && n >= min ? n : fallback;
+    };
+    return { distance: read('distance', 0, 0), durationDiff: read('durationDiff', 1, -1), size: read('size', 20, 1), page: read('page', 1, 1) };
+  }
+  const clampPage = (page, count, size) => Math.min(page, Math.max(1, Math.ceil(count / size)));
+
+  const api = { buildBlocks, verdict, pageParams, clampPage };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.DupGroups = api;
 })(typeof window !== 'undefined' ? window : globalThis);

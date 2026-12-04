@@ -8,9 +8,9 @@ test('404 says the file is missing and names the path', () => {
   assert.match(m.text, /\/data\/a\.mp4/);
 });
 
-test('404 on a scene with other files points to the duplicate checker', () => {
-  assert.match(describeFailure({ status: 404, path: '/x', otherFiles: true }).hint, /Duplicate Checker/);
-  assert.doesNotMatch(describeFailure({ status: 404, path: '/x', otherFiles: false }).hint, /Duplicate Checker/);
+test('404 on a scene with other files points to the duplicate list', () => {
+  assert.match(describeFailure({ status: 404, path: '/x', otherFiles: true }).hint, /duplicate list/);
+  assert.doesNotMatch(describeFailure({ status: 404, path: '/x', otherFiles: false }).hint, /duplicate list/);
 });
 
 test('a stream that answers but does not play names the codec', () => {

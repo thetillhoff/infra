@@ -1,11 +1,28 @@
 # Duplicate Merger
 
-Adds a "Keep" button to each row of the native Scene Duplicate Checker (Settings, Tools).
-The button of the suggested file shows the reason, for example "Keep (higher resolution)".
-The native table shows one file for each scene. When a scene holds more files, the plugin adds one row for each further file, with its own "Keep" button. The choice is always one file among all files of the group.
-A click opens a dialog that lists the file to keep and the files to delete. "Merge and delete the others" merges the metadata of the group into the kept file and deletes the other files from disk.
-The page does not reload: a resolved group is hidden.
-The groups come with the largest total file size first, so the work that frees the most space is done first. The section for scenes with several files has the same order. The plugin sorts the answer of Stash to the native query, because the native table pages through that list.
+The page `/duplicates` (Settings, Tools, "Scene Tools", button "Duplicates") lists every video that has more than one file. One block is one video, one row is one file. The files can be in one scene or in several scenes.
+
+A block comes from the duplicate query of Stash (`findDuplicateScenes`) and from each scene with several files. Blocks that share a scene become one. The largest total size comes first, so the work that frees the most space is done first. The controls are those of the native Duplicate Checker (accuracy, length difference, page size), with its defaults. The URL holds them.
+
+Each row has a "Keep" button. In a block of one scene, it makes the file primary and deletes the others. In a block of several scenes, it also combines the metadata and merges the scenes. Both open a dialog that lists the file to keep and the files to delete. **"Keep" deletes every other file of the block.**
+
+## Verdicts
+
+Each condition applies to all files of the block, because Stash chains matches (A like B, B like C). The first match wins.
+
+| Verdict | Condition | Green suggestion |
+| --- | --- | --- |
+| Identical copy | same oshash | yes |
+| Check: length differs | durations differ by more than 2 s | no |
+| Check: phash missing | a file has no phash | no |
+| Check: picture differs | a phash distance is more than 4 bits | no |
+| Same video | all other cases | yes |
+
+## Compare frames
+
+Each row shows the sprite of its file (plugin `file-sprites`, which this plugin requires). "Generate sprite" makes a missing one. "Compare frames" shows the sprites of a block one below the other. The frames of two files line up only when their lengths are equal.
+
+A merge keeps the sprites, and a delete removes them (`file-sprites`).
 
 ## What a run does
 
@@ -29,23 +46,18 @@ Next to the bit rate, a label shows how it compares to the lean limit of the res
 
 When the files of a group differ in name or folder, both dialogs show two lists with all options below each other. The first option, the kept file as it is, is selected at the start. One click on another option selects it. "Name" can take the name of any other file, with the extension of the kept file. "Folder" can move the kept file into the folder of any other file. A line shows the final path. The move runs after the delete, so the name and the folder of a deleted file are free. Stash rejects a move onto a path that exists.
 
-## Scenes that already hold several files
+## Phash and oshash
 
-The native Merge leaves one scene with several files. A section below the native table lists these scenes, one block per scene, one row per file. The sprite image of the scene shows at the left, as in the native table.
-The buttons work as in the table above: `Keep (<reason>)` on the suggested file (same rules as below), plain `Keep this` on every file of a 720p and 1080p scene. A click opens a dialog. It makes the chosen file the primary file and runs `deleteFiles` on the others. The dialog reads the scene again first, so a repeated run on a stale page deletes only the files that still exist. If the chosen file is gone, it stops before any change.
+Stash makes the phash from a montage of frames, so the phash strings of the same video are equal or differ in a few digits.
 
-### Are the files the same?
+- Phash: the number in brackets is the distance in bits to the reference file of the block (the suggested file, else the first). Green: 0. Light blue: up to 4. Pale amber: up to 8. Amber: more. These steps are the accuracy levels of Stash.
+- Oshash: green when another file of the block has the same oshash. The oshash covers the file size and only the first and the last 64 KiB, so a match is almost certainly a byte-identical copy and not a proof.
 
-Each file row shows its `phash` and its `oshash`. Stash makes the phash from a montage of frames, so the phash strings of the same video are equal or differ in a few digits.
-
-- Phash: the number in brackets is the distance to the nearest other file of the scene, in bits. The colours are those of the bit rate rating. Green: 0, same picture. Light blue: up to 4. Pale amber: up to 8. Amber: more. These steps are the accuracy levels of the native Duplicate Checker.
-- Oshash: green when another file of the scene has the same oshash. The oshash covers the file size and only the first and the last 64 KiB, so a match is almost certainly a byte-identical copy and not a proof. Another oshash has no colour: the files differ in size, head or tail.
-
-A file without a phash shows "-" and has no colour.
+A file without a phash shows "-".
 
 ### Split
 
-A scene can hold files that were merged by mistake. Tick one or more files in a block and press "Split". A dialog lists the files that move and the files that stay. "Split into a new scene" then does these steps:
+A scene can hold files that were merged by mistake. Tick one or more files of one scene and press "Split". A dialog lists the files that move and the files that stay. "Split into a new scene" then does these steps:
 
 1. If the primary file moves, another file of the scene becomes primary first, because Stash cannot move a primary file.
 2. `sceneCreate` makes the new scene with the first chosen file. Stash cannot create an empty scene.
@@ -65,7 +77,7 @@ Stash can list a file that is no longer on the disk, for example after `video sh
 
 ## Missing phashes
 
-Next to the native warning "Missing phashes for N scenes" a button starts Stash's phash task. It skips scenes that already have a phash. The button shows the progress and the estimated time left. When the task ends it becomes "Finished - reload this page", and a click reloads the page.
+When scenes have no phash, the page shows their number and a button that starts the phash task of Stash. The button shows the progress and the estimated time left, then "Finished - search again".
 
 ## Which file stays
 
@@ -90,12 +102,12 @@ Rules run in order. Each rule keeps the best files and the next rule decides bet
 
 - `rank.js`: the rules and the conflict check, no network.
 - `plan.js`: the steps and the GraphQL queries.
+- `groups.js`: the blocks, the verdicts and the URL parameters.
 - `duplicate-merger.js`: the page.
 - `*.test.js`: run with `node --test`.
 - `bitrate-histogram.js`: read-only. Shows how the bitrates of a library compare to the lean limit, per codec. Run it with `STASH_URL=... STASH_API_KEY=... node bitrate-histogram.js`.
 
 ## Limits
 
-- The native page is not patchable, so the plugin reads its table. A change of that table can break the buttons.
-- The unit tests use a fake `gql`. The page and the mutations were checked once against Stash 0.32 with Playwright.
+- The unit tests use a fake `gql`. The page and the mutations were checked against Stash 0.32 with Playwright.
 - Stash does not check files for corruption. The plugin cannot tell a damaged keeper from a good one.
