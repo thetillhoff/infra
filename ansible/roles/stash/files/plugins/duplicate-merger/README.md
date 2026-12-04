@@ -28,7 +28,9 @@ A merge keeps the sprites, and a delete removes them (`file-sprites`).
 
 For one group, in this order. A failed step stops the run before any delete.
 
-Before step 1 the plugin checks the target name of a move: when another file of Stash already has that path, the run stops and changes nothing. The dialog shows the same check as you choose a name or folder: it names the file, and the delete button stays disabled. A file that the run deletes does not count, because its name is free by the time of the move. The check knows only the files of Stash. A file on the disk that Stash has not scanned still makes the move fail.
+Before step 1 the plugin reads the scenes again. When their files are not those that the dialog lists, the run stops and changes nothing.
+
+Then it checks the target name of a move: when another file of Stash already has that path, the run stops and changes nothing. The dialog shows the same check as you choose a name or folder: it names the file, and the delete button stays disabled. A file that the run deletes does not count, because its name is free by the time of the move. The check knows only the files of Stash. A file on the disk that Stash has not scanned still makes the move fail.
 
 1. `sceneUpdate` combines the metadata on the scene of the kept file.
 2. The plugin reads the scene again. It stops when a tag or performer of any source is missing.

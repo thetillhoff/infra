@@ -153,10 +153,14 @@ def oshash_of(file):
 def select_files(scenes, file_ids=None, paths=None):
     """The files to work on, one for each oshash, each with the key "oshash"."""
     wanted, found = set(file_ids or []), {}
+
+    def under(file):
+        return any(file["path"] == p or file["path"].startswith(p.rstrip("/") + "/") for p in paths)
+
+    if paths is not None:  # as Stash: a path selects the whole scene
+        scenes = [s for s in scenes if any(under(f) for f in s["files"])]
     for file in (f for s in scenes for f in s["files"]):
         if file_ids is not None and file["id"] not in wanted:
-            continue
-        if paths is not None and not any(file["path"] == p or file["path"].startswith(p.rstrip("/") + "/") for p in paths):
             continue
         oshash = oshash_of(file)
         if not oshash:

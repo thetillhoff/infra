@@ -17,12 +17,12 @@ function setup(overrides = {}) {
   return { scenes, r, conflicts };
 }
 
-function fakeGql({ dropTag } = {}) {
+function fakeGql({ dropTag, files = ['10', '20', '21'] } = {}) {
   const calls = [];
   const gql = async (q, v) => {
     const name = Object.entries(Q).find(([, s]) => s === q)[0];
     calls.push([name, v]);
-    if (name === 'scenes') return { findScenes: { scenes: [{ id: '1', tags: dropTag ? [{ id: 't1' }] : [{ id: 't1' }, { id: 't2' }], performers: [{ id: 'p1' }, { id: 'p2' }] }] } };
+    if (name === 'scenes') return { findScenes: { scenes: [{ id: '1', files: files.map((id) => ({ id })), tags: dropTag ? [{ id: 't1' }] : [{ id: 't1' }, { id: 't2' }], performers: [{ id: 'p1' }, { id: 'p2' }] }] } };
     return {};
   };
   return { gql, calls };
@@ -42,8 +42,8 @@ test('real run: update, check, merge, primary, deleteFiles - in that order', asy
   const { scenes, r, conflicts } = setup();
   const { gql, calls } = fakeGql();
   await runPlan(buildPlan(scenes, r.keeper, r.losers, conflicts), gql, () => {}, false, ok);
-  assert.deepEqual(calls.map((c) => c[0]), ['update', 'scenes', 'merge', 'update', 'scenes', 'deleteFiles', 'prune']);
-  assert.deepEqual(calls[3][1].input, { id: '1', primary_file_id: '10' });
+  assert.deepEqual(calls.map((c) => c[0]), ['scenes', 'update', 'scenes', 'merge', 'update', 'scenes', 'deleteFiles', 'prune']);
+  assert.deepEqual(calls[4][1].input, { id: '1', primary_file_id: '10' });
 });
 
 test('dry run sends nothing', async () => {
@@ -59,7 +59,7 @@ test('a tag missing after the update aborts before merge and delete', async () =
   const { scenes, r, conflicts } = setup();
   const { gql, calls } = fakeGql({ dropTag: true });
   await assert.rejects(runPlan(buildPlan(scenes, r.keeper, r.losers, conflicts), gql, () => {}, false, ok), /aborted before any delete/);
-  assert.deepEqual(calls.map((c) => c[0]), ['update', 'scenes']);
+  assert.deepEqual(calls.map((c) => c[0]), ['scenes', 'update', 'scenes']);
 });
 
 test('a chosen value wins a single-value conflict', () => {
@@ -278,7 +278,7 @@ test('merge: a keeper that cannot be read gives the old primary file of the dest
   const scenes = [sc('3', [f('30'), f('31')]), sc('4', [f('40')])];
   const keeper = { scene: scenes[0], file: scenes[0].files[1] };
   const losers = [{ scene: scenes[0], file: scenes[0].files[0] }, { scene: scenes[1], file: scenes[1].files[0] }];
-  const { gql, calls } = fakeGql();
+  const { gql, calls } = fakeGql({ files: ['30', '31', '40'] });
   await assert.rejects(runPlan(buildPlan(scenes, keeper, losers, []), gql, () => {}, false, async () => 'missing'), /The old primary file is back/);
   assert.deepEqual(calls.filter((c) => c[0] === 'update' && c[1].input.primary_file_id).map((c) => c[1].input.primary_file_id), ['31', '30']);
   assert.ok(!calls.some((c) => c[0] === 'deleteFiles'));
@@ -333,10 +333,10 @@ test('merge: a target path that another file holds stops the run before any writ
   const losers = [{ scene: scenes[0], file: scenes[0].files[0] }, { scene: scenes[1], file: scenes[1].files[0] }];
   const plan = buildPlan(scenes, keeper, losers, [], {}, { nameFrom: scenes[1].files[0], folderFrom: scenes[1].files[0] });
   const calls = [];
-  const gql = async (q, v) => { calls.push(q); if (q === Q.fileAt) return { findFile: { id: '99', path: v.path } }; return {}; };
+  const gql = async (q, v) => { calls.push(q); if (q === Q.fileAt) return { findFile: { id: '99', path: v.path } }; return { findScenes: { scenes: [{ files: ['30', '31', '40'].map((id) => ({ id })) }] } }; };
   assert.ok(plan.move);
   await assert.rejects(runPlan(plan, gql, () => {}, false, ok), /a file with the target name exists/);
-  assert.equal(calls.length, 1);
+  assert.deepEqual(calls, [Q.scenes, Q.fileAt]); // reads only
 });
 
 // ---- sprites: kept over the merge, pruned after the delete ----
@@ -346,8 +346,8 @@ test('the merge keeps the sprites and the delete prunes them', async () => {
   const { scenes, r, conflicts } = setup();
   const { gql, calls } = fakeGql();
   await runPlan(buildPlan(scenes, r.keeper, r.losers, conflicts), gql, () => {}, false, ok, spriteSpy(calls));
-  assert.deepEqual(calls.map((c) => c[0]), ['update', 'scenes', 'keep', 'merge', 'update', 'scenes', 'deleteFiles', 'spritePrune', 'prune']);
-  assert.deepEqual(calls[2][1], ['2']);
+  assert.deepEqual(calls.map((c) => c[0]), ['scenes', 'update', 'scenes', 'keep', 'merge', 'update', 'scenes', 'deleteFiles', 'spritePrune', 'prune']);
+  assert.deepEqual(calls[3][1], ['2']);
 });
 
 test('cleanup: the delete prunes the sprites, and a failed prune only goes to the log', async () => {
@@ -360,3 +360,14 @@ test('cleanup: the delete prunes the sprites, and a failed prune only goes to th
   assert.equal(names.indexOf('spritePrune'), names.indexOf('deleteFiles') + 1);
   assert.ok(out.some((m) => m.includes('boom')));
 });
+
+// ---- a stale page must not delete a file that is no longer part of these scenes ----
+for (const [what, now] of [['moved away', ['10', '20']], ['added', ['10', '20', '21', '99']]]) {
+  test(`merge: a file that was ${what} since the page loaded stops the run before any change`, async () => {
+    const { scenes, r, conflicts } = setup();
+    const { gql, calls } = fakeGql({ files: now });
+    await assert.rejects(runPlan(buildPlan(scenes, r.keeper, r.losers, conflicts), gql, () => {}, false, ok), /files of these scenes changed/);
+    assert.deepEqual(calls.map((c) => c[0]), ['scenes']);
+    assert.deepEqual(calls[0][1], { ids: ['1', '2'] });
+  });
+}

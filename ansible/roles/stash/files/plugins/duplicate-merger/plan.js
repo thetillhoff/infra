@@ -110,6 +110,7 @@
     if (gone.length !== losers.length) throw new Error('keeper file is in the delete list');
     return {
       dest,
+      sceneIds: [dest.id, ...others.map((s) => s.id)],
       update: input,
       mergeSources: others.map((s) => s.id),
       keepFileId: keeper.file.id,
@@ -157,12 +158,20 @@
     throw e;
   }
 
+  // The page can be old. The files of the scenes must still be those that the dialog listed.
+  async function assertSameFiles(plan, gql) {
+    const now = (await gql(Q.scenes, { ids: plan.sceneIds })).findScenes.scenes.flatMap((s) => s.files.map((f) => f.id));
+    const listed = [plan.keepFileId, ...plan.deleteIds];
+    if (now.length !== listed.length || !listed.every((id) => now.includes(id))) throw new Error('nothing was changed: the files of these scenes changed. Reload the page.');
+  }
+
   // Runs the plan. Every mutation goes through `call`; with dry=true nothing is sent.
   async function runPlan(plan, gql, log, dry, probe, sprites = NO_SPRITES) {
     const call = async (label, q, v) => {
       log(`${dry ? '[dry run] would run' : 'run'} ${label} ${JSON.stringify(v)}`);
       return dry ? null : gql(q, v);
     };
+    if (!dry) await assertSameFiles(plan, gql);
     if (!dry) await assertTargetFree({ id: plan.keepFileId, basename: plan.keeperBasename }, plan.move, plan.deleteIds, gql);
     await call('sceneUpdate (combine metadata)', Q.update, { input: plan.update });
     if (!dry) {

@@ -48,7 +48,11 @@ class SelectTest(unittest.TestCase):
         scenes = [scene("1", file("10", "/data/a.mp4", "h1"), file("11", "/data/b/b.mp4", "h1"), file("12", "/data/bc.mp4", "h2"))]
         self.assertEqual([f["id"] for f in select_files(scenes)], ["10", "12"])
         self.assertEqual([f["id"] for f in select_files(scenes, file_ids=["12"])], ["12"])
-        self.assertEqual([f["id"] for f in select_files(scenes, paths=["/data/b"])], ["11"])
+        # A path selects the whole scene, as the Generate task of Stash does.
+        self.assertEqual([f["id"] for f in select_files(scenes, paths=["/data/b"])], ["10", "12"])
+        other = [scene("2", file("20", "/data/x/c.mp4", "h3"), file("21", "/data/b/d.mp4", "h4"))]
+        self.assertEqual([f["id"] for f in select_files(scenes + other, paths=["/data/x"])], ["20", "21"])
+        self.assertEqual(select_files(scenes, paths=["/data/bc"]), [])
 
     def test_a_file_without_oshash_is_skipped(self):
         self.assertEqual(select_files([scene("1", file("10", "/data/a.mp4", None))]), [])
