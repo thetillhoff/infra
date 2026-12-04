@@ -34,6 +34,7 @@ services:
       - ./plugins/playback-notice:/root/.stash/plugins/playback-notice:ro
       - ./plugins/bulk-rename:/root/.stash/plugins/bulk-rename:ro
       - ./plugins/empty-folders:/root/.stash/plugins/empty-folders:ro
+      - ./plugins/file-sprites:/root/.stash/plugins/file-sprites:ro
       ## Point this at your collection.
       # - ./data:/data
       - /mnt/cold/public/videos:/data
