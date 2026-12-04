@@ -60,7 +60,6 @@ while IFS=':' read -r username password; do
 
    # Apple config
    fruit:time machine = yes
-   fruit:time machine max size = 300G
    available = yes
 
    # Symlink Support
