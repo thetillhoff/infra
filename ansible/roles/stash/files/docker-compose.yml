@@ -73,6 +73,9 @@ configs:
     content: |
       blackhole.deer-alphard.ts.net {
         reverse_proxy stash
+        tls {
+          get_certificate tailscale
+        }
       }
       blackhole.lan {
         reverse_proxy stash
