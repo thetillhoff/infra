@@ -4,7 +4,7 @@ By mounting /etc/passwd etc into the container, the username:userid mapping from
 To make those users work with samba, they are mapped into samba by reading from a `users.txt` file.
 Creating a new user/share requires to run
 `sudo adduser --no-create-home --disabled-password --disabled-login <username>`
-on the host machine first (while leaving all the prompts on default settings), then add an entry to the `users.txt` file and restart the container.
+on the host machine first (while leaving all the prompts on default settings), then add an entry to the `users.txt` file and run `make run` in `ansible/`.
 
 If you need to remotely access the share via ssh, too, skip the `--no-create-home` and `--disabled-password` flags and instead run:
 

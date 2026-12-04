@@ -6,6 +6,8 @@ services:
       dockerfile: Dockerfile
     hostname: blackhole.lan
     restart: always
+    labels:
+      users-file-hash: ${USERS_FILE_HASH:-}
     logging:
       driver: "json-file"
       options:
