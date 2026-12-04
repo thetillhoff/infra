@@ -9,6 +9,7 @@ resources:
 - ghcr-creds.secret.yaml
 - fcp-postgres.secret.yaml
 - fcp-aws-spot.secret.yaml
+- fcp-visitor-hash.secret.yaml
 
 - rbac.yaml
 - rbac-admin-api.yaml

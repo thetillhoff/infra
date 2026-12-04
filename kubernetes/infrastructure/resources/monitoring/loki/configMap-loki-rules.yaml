@@ -16,4 +16,4 @@ data:
               severity: error
             annotations:
               summary: "A scraper created a datacenter that no region rule covers"
-              description: "Find its name in the public-api logs (`datacenter without a region rule`), add a rule in services/backend/api/datacenter/region.go and assign the region in the admin UI."
+              description: "Find its name in the public-api logs (`datacenter without a region rule`), add a rule in services/backend/api/datacenter/region.go. public-api moves the datacenter at its next start."
