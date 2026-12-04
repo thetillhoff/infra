@@ -59,6 +59,9 @@ services:
     ports:
       - 80:80
       - 443:443
+    # Compose does not recreate a container when only the text of an inline config changes.
+    labels:
+      compose-file-hash: ${COMPOSE_FILE_HASH:-}
     configs:
       - source: Caddyfile
         target: /etc/caddy/Caddyfile

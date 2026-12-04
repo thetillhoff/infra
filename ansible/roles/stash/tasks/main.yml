@@ -4,3 +4,5 @@
     project_src: "{{ role_path }}/files/"
     remove_orphans: true
     build: always
+  environment:
+    COMPOSE_FILE_HASH: "{{ lookup('file', role_path + '/files/docker-compose.yml') | hash('sha1') }}"
