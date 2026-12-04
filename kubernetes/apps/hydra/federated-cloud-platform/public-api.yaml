@@ -73,6 +73,12 @@ spec:
               value: redis.federated-cloud-platform.svc.cluster.local:6379
             - name: ENVIRONMENT
               value: production
+            # Key for the hash of visitor IP addresses in search events.
+            - name: VISITOR_HASH_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: fcp-visitor-hash
+                  key: key
           ports:
             - containerPort: 8080
           livenessProbe:

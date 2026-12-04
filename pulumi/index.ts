@@ -70,6 +70,20 @@ new cloudflare.ZoneSetting(
   {},
 );
 
+// cloud.<domain> stores the country and city of a search. This resource owns both
+// lists of the zone: a transform that is not listed here gets switched off.
+new cloudflare.ManagedTransforms(
+  "visitor-location-headers",
+  {
+    zoneId: cloudflareZoneId,
+    managedRequestHeaders: [
+      { id: "add_visitor_location_headers", enabled: true },
+    ],
+    managedResponseHeaders: [],
+  },
+  {},
+);
+
 // Rate limit every proxied hostname at Cloudflare's edge with one shared policy:
 // no in-cluster rate limiting exists (Cilium Gateway API, no CiliumEnvoyConfig for it).
 // Free-plan zones get exactly 1 http_ratelimit rule, so all proxied hostnames share it -
