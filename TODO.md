@@ -36,3 +36,4 @@
 - Install the spare SSD in blackhole as L2ARC for `cold`: set `<ssd-id>` and remove the `#` of the block in `ansible/roles/fileserver-blackhole/tasks/main.yml`. Purpose: a fast directory walk of the video library. Check with a second `find` run on the library: it must be faster than the first.
 - After the roll-out of `/duplicates` on blackhole: run Generate with sprites once, and check one native merge dialog keeps the sprites of the source scene (`ls -li` in `/mnt/hot/stash/generated/vtt`). Only the call of the dialog was tested.
 - Stash plugin `file-sprites`: catch `FileExistsError` in `restore` (a Generate run that writes the same sprite at that moment).
+- Update the dependencies in `pulumi/package-lock.json`: Dependabot reports `cross-spawn` (critical, fixed in 7.1.0), `glob` and `minimatch` (medium). Run `task preview` after the update.

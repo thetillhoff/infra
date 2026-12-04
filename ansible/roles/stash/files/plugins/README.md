@@ -8,6 +8,8 @@ Plugins of the Stash on `blackhole`. One folder is one plugin. `docker-compose.y
 - **A navigation hook.** A link goes into the navbar or into the "Scene Tools" card of Settings, Tools by DOM code, with a `MutationObserver` that adds it again after a React redraw.
 - **A hook for files.** The hook events are `Scene.*`, `Image.*`, `Gallery.*` and others, but none for a file. `deleteFiles` and `moveFiles` fire nothing, so a rule such as "after a file delete" must be a call in the plugin that deletes.
 - **The state of a file on disk.** Stash lists a file that is gone. A request for the stream of the scene answers 404, and only for its primary file.
+- **A hook for a task such as Generate, or a way to join one.** The UI calls go through `window.fetch`, so a plugin script can act on their `operationName` (example: `file-sprites`). A call by API or script starts nothing.
+- **Generated files that survive a merge.** `sceneMerge` deletes the generated files of the source scenes, although their files stay.
 
 ## Tasks that show in the task view
 
@@ -15,7 +17,9 @@ A plugin runs work as a task when its yml has `exec` (the Stash container has `p
 
 - Stash sends `{"server_connection": {...}, "args": {...}}` on stdin. The task calls back `http(s)://localhost:<Port>/graphql` with the session cookie of `server_connection`.
 - Progress and log go to stderr as `\x01<level>\x02<text>`. The levels are `t d i w e p`; `p` takes a number from 0 to 1.
-- The job does not keep the error that the task prints. A page that waits for the job must read the result from the library afterwards.
+- The job of a plugin task ends as finished, also when the task fails. A page that waits for the job reads the result from the library, or the reason from the query `logs` (the last 30 lines).
+- Stash runs one job at a time, so a task must not wait for a job that it queues. `runPluginOperation` runs at once, outside the queue.
+- A cancel sends `SIGKILL` to the `exec` process only. Child processes need `PR_SET_PDEATHSIG` (see `file-sprites`), and no cleanup code runs.
 - Plugins that need a task of another plugin call it by id (see `empty-folders`).
 
 ## Tests

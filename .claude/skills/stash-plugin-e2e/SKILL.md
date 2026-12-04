@@ -22,6 +22,7 @@ Use `E2E_NAME`, `E2E_PORT` and `E2E_DIR` to run a second instance.
 - The test videos are synthetic and tiny. Results about encode size or bitrate say nothing about real files.
 - A file that you delete or rename through the API changes the test library. Check the state before the next flow, or the flow tests the leftover of the last one.
 - A task that fails shows only in `docker logs stash-e2e`, not in the job. Read the result from the library.
+- The unit tests use a fake `gql`, so they cannot find a wrong field name. Send each new GraphQL call to the e2e Stash once. A native action of Stash can hide a failed call of the plugin: test on data that only the plugin handles.
 - Playwright rules (Docker only, no host browser): skill `playwright-bazzite`.
 - Stash shows a release notes dialog on the first visit of each browser context. It blocks clicks: close `.modal.show button:text-is("Close")` after each `goto`.
 - A flow holds the port itself: change it when `E2E_PORT` is set.
