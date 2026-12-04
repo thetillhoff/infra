@@ -1,0 +1,6 @@
+[Unit]
+Description=Daily ZFS snapshot
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/zfs-daily-snapshot.sh

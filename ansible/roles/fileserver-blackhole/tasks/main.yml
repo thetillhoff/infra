@@ -72,19 +72,19 @@
 #     extra_zfs_properties:
 #       secondarycache: metadata
 
-# Weekly ZFS snapshots (retention: KEEP in the script)
+# Daily ZFS snapshots (retention: KEEP in the script)
 - copy:
-    src: zfs-weekly-snapshot.sh
-    dest: /usr/local/bin/zfs-weekly-snapshot.sh
+    src: zfs-daily-snapshot.sh
+    dest: /usr/local/bin/zfs-daily-snapshot.sh
     mode: '0755'
 - copy:
-    src: zfs-snapshot-weekly.service
-    dest: /etc/systemd/system/zfs-snapshot-weekly.service
+    src: zfs-snapshot-daily.service
+    dest: /etc/systemd/system/zfs-snapshot-daily.service
 - copy:
-    src: zfs-snapshot-weekly.timer
-    dest: /etc/systemd/system/zfs-snapshot-weekly.timer
+    src: zfs-snapshot-daily.timer
+    dest: /etc/systemd/system/zfs-snapshot-daily.timer
 - systemd:
-    name: zfs-snapshot-weekly.timer
+    name: zfs-snapshot-daily.timer
     enabled: yes
     state: started
     daemon_reload: yes

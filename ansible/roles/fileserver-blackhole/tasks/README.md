@@ -10,7 +10,7 @@ zpool scrub <poolname> # start scrubbing process manually (integrity validation)
 
 # Deleted files do not free space at once
 
-The weekly snapshots (`files/zfs-weekly-snapshot.sh`) hold a deleted file until the last snapshot that contains it is gone.
+The daily snapshots (`files/zfs-daily-snapshot.sh`) hold a deleted file until the last snapshot that contains it is gone.
 
 ```
 zfs list -o space -r <poolname>      # USEDSNAP: space that only snapshots hold

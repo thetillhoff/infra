@@ -1,8 +1,8 @@
 [Unit]
-Description=Weekly ZFS snapshot timer
+Description=Daily ZFS snapshot timer
 
 [Timer]
-OnCalendar=weekly
+OnCalendar=daily
 Persistent=true
 
 [Install]
