@@ -21,6 +21,7 @@ resources:
   - deployment-tracker.yaml
   - deployment-api.yaml
   - service-api.yaml
+  - podDisruptionBudget-api.yaml
 
   - imageRepository-tracker.yaml
   - imagePolicy-tracker.yaml
