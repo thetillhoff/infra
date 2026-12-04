@@ -104,23 +104,28 @@
       if (chain.length) return drawChain();
       if (error) { status.textContent = error; status.className = 'br-bad'; step2.style.display = 'none'; return; }
       status.className = 'br-muted';
-      if (!re) { status.textContent = `${scenes.length} scenes loaded`; step2.style.display = 'none'; return; }
+      if (!re) { status.textContent = `${scenes.length} scenes loaded`; step2.style.display = 'none'; return drawAll(); }
       const matches = N.findMatches(scenes, re);
       status.textContent = `${matches.length} file names match`;
       step2.style.display = ''; // a rename of a chain may match nothing before the rename ahead of it ran, and must be savable
-      const replacing = !!repl.dataset.touched;
-      plan = replacing ? N.planRename(matches, re, repl.value, scenes) : [];
-      const shown = (replacing ? plan : matches).slice(0, MAX_ROWS);
-      for (const m of shown) {
+      plan = N.planRename(matches, re, repl.value, scenes);
+      for (const m of plan.slice(0, MAX_ROWS)) {
         list.append(el('div', { className: 'br-row' },
           highlight(m.stem, m.ranges),
-          replacing ? el('span', { className: m.problem ? 'br-bad' : 'br-new', textContent: `  ->  ${m.newStem}${m.problem ? `   (${m.problem})` : ''}` }) : '',
+          el('span', { className: m.problem ? 'br-bad' : 'br-new', textContent: `  ->  ${m.newStem}${m.problem ? `   (${m.problem})` : ''}` }),
           el('span', { className: 'br-muted', textContent: `   ${fileLine(m.file)}` })));
       }
       if (matches.length > MAX_ROWS) list.append(note(`${matches.length - MAX_ROWS} more not shown`));
       const todo = plan.filter((p) => p.newStem !== p.stem && !p.problem).length;
       apply.disabled = !todo;
       apply.textContent = todo ? `Rename ${todo} files` : 'Rename';
+    }
+    function drawAll() {
+      const files = scenes.flatMap((scene) => scene.files || []);
+      for (const f of files.slice(0, MAX_ROWS)) {
+        list.append(el('div', { className: 'br-row' }, N.stemOf(f.basename), el('span', { className: 'br-muted', textContent: `   ${fileLine(f)}` })));
+      }
+      if (files.length > MAX_ROWS) list.append(note(`${files.length - MAX_ROWS} more not shown`));
     }
     function drawChain() {
       const r = N.planRules(scenes, chain);
@@ -150,7 +155,7 @@
         savedBox.append(el('div', { className: 'br-form' }, el('h2', { textContent: 'Saved renames' }), el('button', { className: 'btn btn-secondary', textContent: 'Add all to the run list', onclick: () => { saved.forEach((x) => chain.splice(0, chain.length, ...N.addRule(chain, x))); draw(); } })));
         for (const x of saved) {
           savedBox.append(el('div', { className: 'br-saved' }, el('span', { className: 'br-rule', textContent: ruleText(x) }),
-            el('button', { className: 'btn btn-secondary btn-sm', textContent: 'Load', title: 'Fill the two fields with this rename', onclick: () => { pattern.value = x.p; nocase.checked = !!x.i; repl.value = x.r; repl.dataset.touched = '1'; chain.length = 0; draw(); } }),
+            el('button', { className: 'btn btn-secondary btn-sm', textContent: 'Load', title: 'Fill the two fields with this rename', onclick: () => { pattern.value = x.p; nocase.checked = !!x.i; repl.value = x.r; chain.length = 0; draw(); } }),
             el('button', { className: 'btn btn-secondary btn-sm', textContent: 'Add to run list', onclick: () => { chain.splice(0, chain.length, ...N.addRule(chain, x)); draw(); } }),
             el('button', { className: 'btn btn-secondary btn-sm', textContent: 'Delete', title: 'Remove it from the saved renames', onclick: () => persist(N.removeRule(saved, x)) })));
         }
@@ -166,8 +171,7 @@
     save.onclick = () => persist(N.addRule(saved, { p: pattern.value, r: repl.value, i: nocase.checked }));
     pattern.oninput = draw;
     nocase.onchange = draw;
-    // An empty replacement is valid (it removes the match), so the field counts as chosen once the user enters it.
-    repl.onfocus = repl.oninput = () => { repl.dataset.touched = '1'; draw(); };
+    repl.oninput = draw;
 
     apply.onclick = async () => {
       apply.disabled = true;

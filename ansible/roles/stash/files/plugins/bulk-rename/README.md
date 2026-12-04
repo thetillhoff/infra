@@ -14,8 +14,8 @@ A move and the title change after it form one group. A group stops at its first 
 
 ## /bulk-rename
 
-1. Type a regex. The list shows the file names (without the extension) that match, with the match highlighted.
-2. Type a replacement. An empty replacement removes the match. `$1` and `$&` work as in `String.replace`. The list shows old and new name.
+1. Type a regex. The list shows the file names (without the extension) that match, with the match highlighted. Without a regex, it shows all file names.
+2. Type a replacement. The list shows old and new name. An empty replacement removes the match. `$1` and `$&` work as in `String.replace`.
 
 A new name is not applied, and is marked, when it is empty, has a character that a file name cannot hold, equals the new name of another file in the list, or equals the path of an existing file.
 
