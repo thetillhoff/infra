@@ -5,7 +5,7 @@ description: Test a Stash plugin (page or task) in a real browser against a thro
 
 # Stash plugin e2e
 
-`e2e.sh` in this folder runs a throwaway Stash in Docker with a few generated videos. It is not `blackhole`: nothing in it matters, so a test may rename, delete and merge. Facts about plugins (routes, tasks, hooks): `ansible/roles/stash/files/plugins/README.md`.
+`e2e.sh` in this folder runs a throwaway Stash in Docker with a few generated videos, from the image of `ansible/roles/stash/files/Dockerfile`. It is not `blackhole`: nothing in it matters, so a test may rename, delete and merge. Facts about plugins (routes, tasks, hooks): `ansible/roles/stash/files/plugins/README.md`.
 
 ## Steps
 
