@@ -10,7 +10,7 @@
     if (status === 404) {
       return {
         text: `The file is missing on the disk: ${path}`,
-        hint: otherFiles ? 'This scene has other files. Keep one of them in the Duplicate Checker.' : 'Check the metadata of this scene, then run the Clean task of Stash.',
+        hint: otherFiles ? 'This scene has other files. Keep one of them in the duplicate list.' : 'Check the metadata of this scene, then run the Clean task of Stash.',
       };
     }
     if (status === null) return { text: 'Playback did not start, and the server gave no answer to the stream request.', hint: '' };
@@ -48,7 +48,7 @@
     if (hint) {
       const p = document.createElement('div');
       p.append(`${hint} `);
-      if (/Duplicate Checker/.test(hint)) Object.assign(p.appendChild(document.createElement('a')), { href: '/sceneDuplicateChecker', textContent: 'Open the Duplicate Checker' });
+      if (/duplicate list/.test(hint)) Object.assign(p.appendChild(document.createElement('a')), { href: '/duplicates', textContent: 'Open the duplicate list' });
       notice.append(p);
     }
     const close = Object.assign(document.createElement('button'), { textContent: '×', title: 'Close' });

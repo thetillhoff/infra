@@ -1,13 +1,12 @@
-// Adds "Keep this" to the rows of Stash's native Scene Duplicate Checker. The page is not patchable,
-// so this injects into its DOM. Mutations go through fetch, so the page never refetches its list:
-// resolved groups are hidden instead.
+// The page /duplicates: one block for each video, one row for each file, in one scene or in several.
+// The rules are in rank.js and groups.js, the steps that change files are in plan.js.
 (function () {
   'use strict';
 
-  const { pickKeeper, findConflicts, bitrateBand, bandWithoutCodec, bitrateRatio, fileSimilarity, totalSize, sortBySize } = window.DupRank;
+  const { pickKeeper, findConflicts, bitrateBand, bandWithoutCodec, bitrateRatio, phashDistance, distanceBand, fingerprint, totalSize } = window.DupRank;
+  const { buildBlocks, verdict, pageParams, clampPage } = window.DupGroups;
   const { Q, buildPlan, runPlan, runCleanup, runSplit, moveInput, targetTaken } = window.DupPlan;
-  const ROOT = '#scene-duplicate-checker';
-  const cache = new Map(); // scene id -> scene
+  const PAGE_PATH = '/duplicates';
   const el = (tag, props = {}, ...kids) => {
     const n = Object.assign(document.createElement(tag), props);
     kids.flat().forEach((k) => n.append(k));
@@ -21,31 +20,22 @@
     return json.data;
   }
 
-  // The native table pages through the list that Stash returns, so a sort of the rows would only sort one
-  // page. The list is sorted here instead, in the answer to the query: the groups with the most bytes first.
-  const nativeFetch = window.fetch.bind(window);
-  window.fetch = async (input, init) => {
-    const res = await nativeFetch(input, init);
-    if (typeof init?.body !== 'string' || !init.body.includes('"operationName":"FindDuplicateScenes"')) return res;
-    try {
-      const json = await res.clone().json();
-      if (!Array.isArray(json?.data?.findDuplicateScenes)) return res;
-      json.data.findDuplicateScenes = sortBySize(json.data.findDuplicateScenes, totalSize);
-      const headers = new Headers(res.headers);
-      headers.delete('content-length');
-      headers.delete('content-encoding');
-      return new Response(JSON.stringify(json), { status: res.status, statusText: res.statusText, headers });
-    } catch {
-      return res; // an unsorted list is better than none
-    }
-  };
-
   document.head.append(el('style', { textContent: `
-    [data-dm-done] { display: none; }
-    .dm-keep { white-space: normal; }
-    .dm-multi { margin-top: 2rem; }
-    .dm-scene { margin-bottom: 1.5rem; }
+    .dm-page { padding: 0 1rem 3rem; }
+    .dm-controls { display: flex; flex-wrap: wrap; gap: 1rem; align-items: end; margin-bottom: 1rem; }
+    .dm-controls label { margin: 0; }
+    .dm-block { margin-bottom: 2rem; border-top: 1px solid #5c7080; padding-top: 1rem; }
+    .dm-head { display: flex; flex-wrap: wrap; gap: .75rem; align-items: center; margin-bottom: .5rem; }
+    .dm-head h2 { font-size: 1.1rem; margin: 0; }
+    .dm-page .btn { white-space: nowrap; }
+    .dm-page .btn-success { background-color: #0a6b43; border-color: #0a6b43; }
+    .dm-files a { text-decoration: underline; }
     .dm-files td, .dm-files th { text-align: left; vertical-align: top; }
+    .dm-files .scene-path { word-break: break-all; }
+    .dm-sprite { width: 100px; }
+    .dm-compare img { display: block; width: 100%; }
+    .dm-compare figure { margin: 0 0 1rem; }
+    .dm-pager { display: flex; gap: .75rem; align-items: center; }
     .dm-band { margin-left: .5rem; padding: 0 .4rem; border: 1px solid currentColor; border-radius: 3px; font-size: .8em; white-space: nowrap; }
     .dm-band-very-low { color: #f0ad4e; }
     .dm-band-low { color: #f5d9a0; }
@@ -56,7 +46,7 @@
     .dm-badge { display: block; font-size: .8em; opacity: .85; }
     .dm-badge.dm-manual { color: #f0ad4e; }
     .dm-overlay { position: fixed; inset: 0; background: rgba(0,0,0,.6); z-index: 2000; overflow: auto; }
-    .dm-modal { background: #30404d; color: #fff; max-width: 900px; margin: 4vh auto; padding: 1.5rem; border-radius: 6px; }
+    .dm-modal { background: #30404d; color: #fff; max-width: min(900px, 95vw); margin: 4vh auto; padding: 1.5rem; border-radius: 6px; }
     .dm-modal h5 { margin-top: 1rem; }
     .dm-modal pre { background: #1b2a35; padding: .5rem; max-height: 14rem; overflow: auto; white-space: pre-wrap; }
     .dm-modal .dm-del { color: #ff8a8a; }
@@ -67,6 +57,7 @@
     .dm-opts label:hover { background: rgba(255, 255, 255, .08); }
     .dm-opts label.dm-opt-sel { background: rgba(19, 124, 189, .4); }
     .dm-opt-title { margin-top: .5rem; }
+    .dm-modal.dm-wide { max-width: 95vw; }
   ` }));
 
   // Rating of the bitrate against the lean limit of the resolution and the codec. The text is
@@ -79,18 +70,21 @@
     return el('span', { className: `dm-band dm-band-${band.replace(' ', '-')}`, textContent: plain ? `${band}, due to codec` : band, title: plain ? `${title}. Without the codec factor (${f.video_codec} needs more bits than hevc) it would rate "${plain}".` : title });
   }
 
-  // The phash and the oshash of a file, coloured by how alike the other files of the scene are.
-  // The colours are those of the bitrate bands: green same, light blue close, pale amber similar, amber differs.
+  // The phash and the oshash of a file. The colours are those of the bitrate bands.
   const SIM_CLASS = { same: 'ok', close: 'high', similar: 'low', differs: 'very-low' };
-  function phashCell(sim) {
-    if (!sim.phash) return '-';
-    const text = sim.distance === null ? sim.phash : `${sim.phash} (${sim.distance})`;
-    if (!sim.band) return el('span', { className: 'dm-fp', textContent: text });
-    return el('span', { className: `dm-band dm-fp dm-band-${SIM_CLASS[sim.band]}`, textContent: text, title: `The nearest other file of this scene differs by ${sim.distance} of 64 bits (${sim.band})` });
+  function phashCell(file, reference) {
+    const phash = fingerprint(file, 'phash');
+    if (!phash) return '-';
+    const distance = file === reference ? null : phashDistance(phash, fingerprint(reference, 'phash'));
+    if (distance === null) return el('span', { className: 'dm-fp', textContent: file === reference ? `${phash} (reference)` : phash });
+    const word = distanceBand(distance);
+    return el('span', { className: `dm-band dm-fp dm-band-${SIM_CLASS[word]}`, textContent: `${phash} (${distance})`, title: `${distance} of 64 bits differ from the reference file (${word})` });
   }
-  function oshashCell(sim) {
-    if (!sim.oshash) return '-';
-    return el('span', { className: `dm-fp${sim.sameOshash ? ' dm-band dm-band-ok' : ''}`, textContent: sim.oshash, title: sim.sameOshash ? 'Another file of this scene has the same oshash (same size, same first and last 64 KiB): almost certainly a byte-identical copy, but the middle of the files is not compared' : 'No other file of this scene has this oshash' });
+  function oshashCell(file, files) {
+    const oshash = fingerprint(file, 'oshash');
+    if (!oshash) return '-';
+    const same = files.some((o) => o !== file && fingerprint(o, 'oshash') === oshash);
+    return el('span', { className: `dm-fp${same ? ' dm-band dm-band-ok' : ''}`, textContent: oshash, title: same ? 'Another file of this block has the same oshash (same size, same first and last 64 KiB): almost certainly a byte-identical copy, but the middle of the files is not compared' : 'No other file of this block has this oshash' });
   }
 
   // ---- files that are gone from the disk -------------------------------------------------------
@@ -120,122 +114,42 @@
   }
   const missingPill = (name) => el('span', { className: 'dm-band dm-band-very-low', textContent: name ? `file missing: ${name}` : 'file missing', title: 'The stream of this file answers 404: Stash lists it, but it is not on the disk. It cannot be kept.' });
 
-  // ---- read the groups from the page ----------------------------------------------------------
-  function readGroups() {
-    const groups = [];
-    let cur = null;
-    document.querySelectorAll(`${ROOT} table:not(.dm-files) tbody tr:not(.dm-extra)`).forEach((tr) => {
-      const m = tr.querySelector('a[href^="/scenes/"]')?.getAttribute('href').match(/\/scenes\/(\d+)/);
-      if (!m) { cur = null; return; }
-      if (!cur || tr.classList.contains('duplicate-group')) groups.push((cur = { rows: [], ids: [] }));
-      cur.rows.push(tr);
-      cur.ids.push(m[1]);
-    });
-    return groups;
-  }
-
-  async function load(ids) {
-    const need = [...new Set(ids)].filter((id) => !cache.has(id)); // one scene can sit in two groups
-    if (!need.length) return;
-    const data = await gql(Q.scenes, { ids: need });
-    data.findScenes.scenes.forEach((s) => cache.set(s.id, s));
-  }
-
   const describe = (c) => {
     const f = c.file;
     return `${f.path} - ${f.width}x${f.height}, ${Math.round(f.frame_rate || 0)} fps, ${Math.round((f.bit_rate || 0) / 1000)} kb/s, ${(f.size / 1e6).toFixed(0)} MB`;
   };
 
-  // A row for a further file of a scene, with the same columns as the native table.
-  function fileRow(sceneId, f, keep) {
-    const cell = (...kids) => el('td', {}, ...kids);
-    return el('tr', { className: 'dm-extra' },
-      cell(), cell(),
-      cell(el('a', { href: `/scenes/${sceneId}`, textContent: f.basename }), el('div', {}, el('small', { textContent: f.path }))),
-      cell(), cell(fmtDur(f.duration)), cell(fmtSize(f.size)), cell(`${f.width}x${f.height}`),
-      cell(`${((f.bit_rate || 0) / 1e6).toFixed(2)} mbps`, bandPill(f)), cell(f.video_codec || ''), cell(keep));
-  }
-
-  // ---- annotate -------------------------------------------------------------------------------
-  let busy = false;
   const fmtEta = (s) => (s >= 3600 ? `${Math.floor(s / 3600)} h ${Math.round((s % 3600) / 60)} min` : s >= 60 ? `${Math.round(s / 60)} min` : `${Math.round(s)} s`);
 
-  // Puts a button next to the native "Missing phashes" warning.
-  function ensurePhashButton() {
-    const warn = [...document.querySelectorAll(`${ROOT} p.lead`)].find((p) => /phash/i.test(p.textContent));
-    if (!warn || warn.querySelector('.dm-phash')) return;
-    const btn = el('button', { className: 'btn btn-primary btn-sm dm-phash ml-3', textContent: 'Generate phashes' });
-    btn.onclick = async () => {
-      btn.disabled = true;
-      try {
-        const id = String((await gql(Q.phash)).metadataGenerate);
-        const t0 = Date.now();
-        for (;;) {
-          const job = ((await gql(Q.jobs)).jobQueue || []).find((j) => j.id === id);
-          if (!job) break; // a finished job leaves the queue
-          const p = job.progress || 0;
-          const eta = p > 0.01 ? `, about ${fmtEta(((Date.now() - t0) * (1 - p)) / p / 1000)} left` : '';
-          btn.textContent = `Generating phashes... ${Math.round(p * 100)}%${eta}`;
-          await new Promise((r) => setTimeout(r, 1500));
-        }
-        btn.textContent = 'Finished - reload this page';
-        btn.disabled = false;
-        btn.onclick = () => location.reload();
-      } catch (e) {
-        btn.textContent = `Failed: ${e.message}`;
-        btn.disabled = false;
-      }
-    };
-    warn.append(btn);
-  }
-
-  async function annotate() {
-    ensureMulti();
-    ensurePhashButton();
-    if (busy || !document.querySelector(ROOT)) return;
-    busy = true;
-    try {
-      const groups = readGroups().filter((g) => g.rows.some((r) => !r.dataset.dm));
-      await load(groups.flatMap((g) => g.ids));
-      await probeMany(groups.flatMap((g) => g.ids.map((id) => cache.get(id)).filter(Boolean)));
-      for (const g of groups) {
-        const scenes = g.ids.map((id) => cache.get(id)).filter(Boolean);
-        if (scenes.length < 2 || scenes.some((s) => !s.files.length)) continue;
-        const auto = pickKeeper(scenes);
-        g.rows.forEach((tr, i) => {
-          tr.dataset.dm = '1';
-          const id = g.ids[i];
-          const ops = tr.querySelector('td:last-child');
-          if (!ops || ops.querySelector('[data-dm-keep]')) return;
-          const files = cache.get(id)?.files || [];
-          if (files[0] && tr.children[7]) tr.children[7].append(bandPill(files[0])); // the Bit Rate column
-          if (files[0]?.missing) tr.children[2]?.append(missingPill(files.length > 1 ? files[0].basename : '')); // the Details column; a scene with several files names the file
-          const keepButton = (file) => {
-            const isSuggested = !auto.manual && auto.keeper.file.id === file.id;
-            const label = isSuggested ? `Keep (${auto.trail.join(', ') || 'suggested'})` : 'Keep this';
-            const b = el('button', { className: `btn ${isSuggested ? 'btn-success' : 'btn-secondary'} edit-button dm-keep`, textContent: label, onclick: () => openModal(g, scenes, file.id) });
-            b.dataset.dmKeep = file.id;
-            if (file.missing) { b.disabled = true; b.title = 'This file is not on the disk'; }
-            return b;
-          };
-          ops.append(keepButton(files[0]));
-          if (auto.manual && i === 0) ops.append(el('span', { className: 'dm-badge dm-manual', textContent: `no suggestion: ${auto.manual}` }));
-          // The native row shows only the primary file. The other files of the scene get a row each.
-          let after = tr;
-          files.slice(1).forEach((f) => {
-            const extra = fileRow(id, f, keepButton(f));
-            after.after(extra);
-            after = extra;
-            g.rows.push(extra); // so a finished run hides it with its group
-          });
-        });
-      }
-    } catch (e) {
-      console.error('duplicate-merger', e);
-    } finally {
-      busy = false;
+  // Shows the progress of a job on a button until the job leaves the queue.
+  async function followJob(id, button, verb) {
+    const t0 = Date.now();
+    for (;;) {
+      const job = ((await gql(Q.jobs)).jobQueue || []).find((j) => j.id === String(id));
+      if (!job) return;
+      const p = job.progress || 0;
+      const eta = p > 0.01 ? `, about ${fmtEta(((Date.now() - t0) * (1 - p)) / p / 1000)} left` : '';
+      button.textContent = p > 0 ? `${verb} ${Math.round(p * 100)}%${eta}` : verb;
+      await new Promise((r) => setTimeout(r, 1500));
     }
   }
+
+  // All dialogs: Escape and "Close" end them, and the focus goes back to the button that opened them.
+  function dialog(title, kids, wide) {
+    const opener = document.activeElement;
+    const close = () => { overlay.remove(); window.removeEventListener('keydown', onKey, true); opener?.focus?.(); };
+    const onKey = (e) => { if (e.key === 'Escape') { e.stopImmediatePropagation(); close(); } };
+    const box = el('div', { className: `dm-modal${wide ? ' dm-wide' : ''}`, tabIndex: -1 }, el('h4', { textContent: title }), kids);
+    box.setAttribute('role', 'dialog');
+    box.setAttribute('aria-modal', 'true');
+    box.setAttribute('aria-label', title);
+    const overlay = el('div', { className: 'dm-overlay' }, box);
+    window.addEventListener('keydown', onKey, true);
+    document.body.append(overlay);
+    box.focus();
+    return close;
+  }
+  const closeButton = (close) => el('button', { type: 'button', className: 'btn btn-secondary', textContent: 'Close', onclick: () => close() });
 
   // ---- name and folder of the kept file: both can come from any other file of the group ---------
   const dirOf = (p) => p.slice(0, p.lastIndexOf('/'));
@@ -284,26 +198,8 @@
       preview, warn) };
   }
 
-  // Hides a resolved group. The native table puts a separator row between groups, so a separator stays
-  // only where a visible group lies before and after it, and only the first one of a run.
-  function hideGroup(group) {
-    group.rows.forEach((tr) => (tr.dataset.dmDone = '1'));
-    let pending = null;
-    let seenGroup = false;
-    for (const tr of group.rows[0].parentElement.children) {
-      if (tr.classList.contains('separator')) {
-        tr.dataset.dmDone = '1';
-        pending ||= tr;
-      } else if (!tr.dataset.dmDone) {
-        if (seenGroup && pending) delete pending.dataset.dmDone;
-        seenGroup = true;
-        pending = null;
-      }
-    }
-  }
-
   // ---- confirm dialog -------------------------------------------------------------------------
-  function openModal(group, scenes, keepFileId) {
+  function openModal(scenes, keepFileId, done) {
     const auto = pickKeeper(scenes);
     const all = scenes.flatMap((scene) => scene.files.map((file) => ({ scene, file })));
     const keeper = all.find((c) => c.file.id === keepFileId);
@@ -313,7 +209,7 @@
     let blocked = false;
     const mv = moveUi(keeper.file, losers.map((c) => c.file), (b) => { blocked = b; refresh(); });
 
-    const close = () => overlay.remove();
+    let close = () => {};
     const log = el('pre', { textContent: '' });
     const review = el('input', { type: 'checkbox' });
     const run = el('button', { className: 'btn btn-danger', textContent: 'Merge and delete the others' });
@@ -334,146 +230,300 @@
       log.textContent = '';
       try {
         const plan = buildPlan(scenes, keeper, losers, conflicts, choices, mv.choice);
-        await runPlan(plan, gql, (m) => (log.textContent += m + '\n'), false, streamStatus);
-        hideGroup(group);
-        scenes.forEach((s) => cache.delete(s.id));
+        await runPlan(plan, gql, (m) => (log.textContent += m + '\n'), false, streamStatus, window.FileSprites);
         close();
+        done();
       } catch (e) {
         log.textContent += `ERROR: ${e.message}\n`;
-        if (e.partial) hideGroup(group); // the merge is done, only the move failed
+        if (e.partial) done(); // the merge is done, only the move failed
         else refresh(); // a failed run stopped before any delete, so it can be retried
       }
     };
 
-    const overlay = el('div', { className: 'dm-overlay' }, el('div', { className: 'dm-modal' },
-      el('h4', { textContent: 'Merge into the kept file, delete the rest' }),
+    close = dialog('Merge into the kept file, delete the rest', [
       auto.manual ? el('p', { className: 'dm-manual', textContent: `Check this group: ${auto.manual}.` }) : '',
       el('h5', { textContent: 'Keep' }), el('div', { textContent: describe(keeper) }),
-      el('h5', { textContent: 'Delete' }), losers.map((c) => el('div', { className: 'dm-del', textContent: describe(c) })),
-      conflicts.length ? [el('h5', { textContent: 'Values that differ' }), conflictUi] : '',
+      el('h5', { textContent: 'Delete' }), ...losers.map((c) => el('div', { className: 'dm-del', textContent: describe(c) })),
+      conflicts.length ? el('div', {}, el('h5', { textContent: 'Values that differ' }), conflictUi) : '',
       mv.node,
       needReview ? el('label', {}, review, ' I checked the choices above') : '',
-      el('div', { style: 'margin-top:1rem' }, run, ' ', el('button', { className: 'btn btn-secondary', textContent: 'Close', onclick: close })),
-      log));
-    document.body.append(overlay);
+      el('div', { style: 'margin-top:1rem' }, run, ' ', closeButton(() => close())),
+      log]);
   }
 
-  // ---- scenes that already hold several files: a section below the native table --------------------
+  // ---- one scene with several files: keep one, or split ----
   const fmtSize = (b) => (b >= 2 ** 30 ? `${(b / 2 ** 30).toFixed(1)} GiB` : b >= 2 ** 20 ? `${(b / 2 ** 20).toFixed(0)} MiB` : `${Math.round(b / 1024)} KiB`);
   const fmtDur = (s) => `${Math.floor((s || 0) / 60)}:${String(Math.round((s || 0) % 60)).padStart(2, '0')}`;
 
-  function openCleanupModal(scene, keepFileId) {
+  function openCleanupModal(scene, keepFileId, done) {
     const keep = scene.files.find((f) => f.id === keepFileId);
     const log = el('pre', { textContent: '' });
     let blocked = false;
-    const mv = moveUi(keep, scene.files.filter((f) => f.id !== keepFileId), (b) => { blocked = b; run.disabled = b; });
+    let close = () => {};
     const run = el('button', { className: 'btn btn-danger', textContent: 'Delete the others' });
+    const mv = moveUi(keep, scene.files.filter((f) => f.id !== keepFileId), (b) => { blocked = b; run.disabled = b; });
     run.onclick = async () => {
       run.disabled = true;
       try {
-        await runCleanup(scene, keepFileId, gql, (m) => (log.textContent += m + '\n'), mv.choice, streamStatus);
-        cache.delete(scene.id);
-        document.querySelector(`[data-dm-scene="${scene.id}"]`)?.remove();
-        overlay.remove();
+        await runCleanup(scene, keepFileId, gql, (m) => (log.textContent += m + '\n'), mv.choice, streamStatus, window.FileSprites);
+        close();
+        done();
       } catch (e) {
         log.textContent += `ERROR: ${e.message}\n`;
         if (!e.partial) run.disabled = blocked;
       }
     };
-    const overlay = el('div', { className: 'dm-overlay' }, el('div', { className: 'dm-modal' },
-      el('h4', { textContent: `Scene ${scene.id}: keep one file` }),
+    close = dialog(`Scene ${scene.id}: keep one file`, [
       el('h5', { textContent: 'Keep' }), el('div', { textContent: describe({ file: keep }) }),
-      el('h5', { textContent: 'Delete' }), scene.files.filter((f) => f.id !== keepFileId).map((f) => el('div', { className: 'dm-del', textContent: describe({ file: f }) })),
+      el('h5', { textContent: 'Delete' }), ...scene.files.filter((f) => f.id !== keepFileId).map((f) => el('div', { className: 'dm-del', textContent: describe({ file: f }) })),
       mv.node,
-      el('div', { style: 'margin-top:1rem' }, run, ' ', el('button', { className: 'btn btn-secondary', textContent: 'Close', onclick: () => overlay.remove() })),
-      log));
-    document.body.append(overlay);
+      el('div', { style: 'margin-top:1rem' }, run, ' ', closeButton(() => close())),
+      log]);
   }
 
-  function openSplitModal(scene, chosenFiles, block) {
+  function openSplitModal(scene, chosenFiles, done) {
     const log = el('pre', { textContent: '' });
     const run = el('button', { className: 'btn btn-primary', textContent: 'Split into a new scene' });
+    let close = () => {};
     run.onclick = async () => {
       run.disabled = true;
       try {
         const newId = await runSplit(scene, chosenFiles.map((f) => f.id), gql, (m) => (log.textContent += m + '\n'));
-        cache.delete(scene.id);
-        const fresh = (await gql(Q.scenes, { ids: [scene.id] })).findScenes.scenes[0];
-        const next = fresh.files.length > 1 ? sceneBlock(fresh) : el('div', { className: 'dm-scene' });
-        next.prepend(el('div', { className: 'dm-badge' }, `Scene ${scene.id}: split off into `, el('a', { href: `/scenes/${newId}`, textContent: `scene ${newId}` })));
-        block.replaceWith(next);
-        overlay.remove();
+        close();
+        done(`Scene ${scene.id}: split off into scene ${newId}`);
       } catch (e) {
         log.textContent += `ERROR: ${e.message}\n`;
         if (!e.partial) run.disabled = false;
       }
     };
-    const overlay = el('div', { className: 'dm-overlay' }, el('div', { className: 'dm-modal' },
-      el('h4', { textContent: `Scene ${scene.id}: split off files` }),
-      el('h5', { textContent: 'Move to a new scene' }), chosenFiles.map((f) => el('div', { textContent: describe({ file: f }) })),
-      el('h5', { textContent: `Stay in scene ${scene.id}` }), scene.files.filter((f) => !chosenFiles.includes(f)).map((f) => el('div', { textContent: describe({ file: f }) })),
+    close = dialog(`Scene ${scene.id}: split off files`, [
+      el('h5', { textContent: 'Move to a new scene' }), ...chosenFiles.map((f) => el('div', { textContent: describe({ file: f }) })),
+      el('h5', { textContent: `Stay in scene ${scene.id}` }), ...scene.files.filter((f) => !chosenFiles.includes(f)).map((f) => el('div', { textContent: describe({ file: f }) })),
       el('p', { className: 'dm-badge', textContent: 'The new scene has no metadata. Tags, performers and rating stay on the old scene. Nothing is deleted.' }),
-      el('div', { style: 'margin-top:1rem' }, run, ' ', el('button', { className: 'btn btn-secondary', textContent: 'Close', onclick: () => overlay.remove() })),
-      log));
-    document.body.append(overlay);
+      el('div', { style: 'margin-top:1rem' }, run, ' ', closeButton(() => close())),
+      log]);
   }
 
-  function sceneBlock(scene) {
-    const auto = pickKeeper([scene]);
-    const suggestedId = auto.manual ? null : auto.keeper.file.id;
-    const boxes = new Map(); // file id -> checkbox: the files to split off
-    const splitBtn = el('button', { className: 'btn btn-secondary btn-sm', textContent: 'Split', disabled: true, title: 'Move the chosen files into a new scene' });
-    const chosen = () => scene.files.filter((f) => boxes.get(f.id).checked);
-    const refreshSplit = () => { splitBtn.disabled = !chosen().length || chosen().length >= scene.files.length; };
-    const sims = fileSimilarity(scene.files);
-    const rows = scene.files.map((f, i) => {
-      const isSuggested = f.id === suggestedId;
-      const box = el('input', { type: 'checkbox', title: 'Choose to split off', onchange: refreshSplit });
-      boxes.set(f.id, box);
-      return el('tr', {},
-        el('td', {}, box),
-        i === 0 ? el('td', { rowSpan: scene.files.length }, scene.paths?.sprite ? el('img', { src: scene.paths.sprite, width: 100, loading: 'lazy', alt: '' }) : '') : '',
-        el('td', { className: 'text-left' }, el('p', {}, el('a', { href: `/scenes/${scene.id}`, textContent: f.basename }), f.missing ? missingPill() : ''), el('p', { className: 'scene-path', textContent: f.path })),
-        el('td', { textContent: fmtDur(f.duration) }),
-        el('td', { textContent: fmtSize(f.size) }),
-        el('td', { textContent: `${f.width}x${f.height}` }),
-        el('td', { textContent: `${Math.round(f.frame_rate || 0)} fps` }),
-        el('td', {}, `${((f.bit_rate || 0) / 1e6).toFixed(2)} mbps`, bandPill(f)),
-        el('td', { textContent: f.video_codec || '' }),
-        el('td', {}, phashCell(sims[i])),
-        el('td', {}, oshashCell(sims[i])),
-        el('td', {}, el('button', { className: `btn ${isSuggested ? 'btn-success' : 'btn-secondary'} edit-button dm-keep`, textContent: isSuggested ? `Keep (${auto.trail.join(', ') || 'suggested'})` : 'Keep this', disabled: !!f.missing, title: f.missing ? 'This file is not on the disk' : '', onclick: () => openCleanupModal(scene, f.id) })));
-    });
-    const th = (t) => el('th', { textContent: t });
-    const block = el('div', { className: 'dm-scene' },
-      el('h6', {}, el('a', { href: `/scenes/${scene.id}`, textContent: scene.title || `Scene ${scene.id}` })),
-      auto.manual ? el('div', { className: 'dm-badge dm-manual', textContent: `no suggestion: ${auto.manual}` }) : '',
-      el('table', { className: 'table table-striped dm-files' },
-        el('thead', {}, el('tr', {}, th(''), th(''), th('Details'), th('Duration'), th('File Size'), th('Resolution'), th('Frame Rate'), th('Bit Rate'), th('Video Codec'), th('Phash'), th('Oshash'), th(''))),
-        el('tbody', {}, rows)),
-      splitBtn);
-    splitBtn.onclick = () => openSplitModal(scene, chosen(), block);
-    block.dataset.dmScene = scene.id;
-    return block;
-  }
+  // ---- sprites ----
+  const spriteUrl = (file) => { const h = fingerprint(file, 'oshash'); return h ? `/scene/${h}_sprite.jpg` : null; };
 
-  let multiBusy = false;
-  async function ensureMulti() {
-    const root = document.querySelector(ROOT);
-    if (!root || multiBusy || root.querySelector('.dm-multi')) return;
-    multiBusy = true;
-    try {
-      const scenes = sortBySize((await gql(Q.multi)).findScenes.scenes, (s) => totalSize([s]));
-      if (root.querySelector('.dm-multi')) return;
-      const head = scenes.length ? [el('h5', { textContent: `Scenes that hold several files (${scenes.length})` })] : [];
-      root.append(el('div', { className: 'dm-multi' }, head, scenes.map(sceneBlock)));
-      probeMany(scenes, (scene) => document.querySelector(`[data-dm-scene="${scene.id}"]`)?.replaceWith(sceneBlock(scene)));
-    } catch (e) {
-      console.error('duplicate-merger', e);
-    } finally {
-      multiBusy = false;
+  // The sprite of one file, or "no sprite" with a button that makes it.
+  function spriteCell(scene, file) {
+    const url = spriteUrl(file);
+    if (!url) return el('span', { textContent: 'no sprite (no oshash)' });
+    const box = el('div');
+    const load = (src) => box.replaceChildren(el('img', { className: 'dm-sprite', src, loading: 'lazy', alt: `Frames of ${file.basename}`, onerror: missing }));
+    function missing() {
+      const make = el('button', { type: 'button', className: 'btn btn-secondary btn-sm', textContent: 'Generate sprite' });
+      make.onclick = async () => {
+        make.disabled = true;
+        try {
+          if (!window.FileSprites) throw new Error('the plugin File Sprites is not active');
+          await followJob(await window.FileSprites.generate({ sceneIds: [scene.id], fileIds: [file.id], overwrite: false }), make, 'Generating');
+          load(`${url}?t=${Date.now()}`);
+        } catch (e) {
+          make.disabled = false;
+          make.textContent = `Failed: ${e.message}`;
+        }
+      };
+      box.replaceChildren(el('div', { textContent: 'no sprite' }), make);
     }
+    load(url);
+    return box;
   }
 
-  new MutationObserver(() => requestAnimationFrame(annotate)).observe(document.body, { childList: true, subtree: true });
+  function openCompare(block) {
+    let close = () => {};
+    close = dialog('Compare frames', [
+      el('div', { className: 'dm-compare' }, block.files.map(({ scene, file }) => el('figure', {},
+        el('figcaption', { textContent: `${file.basename} - scene ${scene.id}, ${fmtDur(file.duration)}` }),
+        spriteUrl(file) ? el('img', { src: spriteUrl(file), alt: `Frames of ${file.basename}`, onerror: (e) => e.target.replaceWith('no sprite') }) : 'no sprite'))),
+      closeButton(() => close())], true);
+  }
+
+  // A wide table scrolls sideways. The region takes the focus, so that the keyboard can scroll it.
+  function scrollRegion(label, table) {
+    const region = el('div', { className: 'table-responsive', tabIndex: 0 }, table);
+    region.setAttribute('role', 'region');
+    region.setAttribute('aria-label', label);
+    return region;
+  }
+
+  // ---- one block ----
+  const HEADS = ['Select', 'Sprite', 'File', 'Scene', 'Duration', 'File size', 'Resolution', 'Frame rate', 'Bit rate', 'Codec', 'Phash', 'Oshash', 'Action'];
+
+  function blockNode(block, actions) {
+    const files = block.files.map((c) => c.file);
+    const rating = verdict(files);
+    const auto = pickKeeper(block.scenes);
+    const suggestedId = rating.suggest && !auto.manual ? auto.keeper.file.id : null;
+    const reference = files.find((f) => f.id === suggestedId) || files[0];
+    const boxes = new Map(); // file id -> checkbox: the files to split off
+    const split = el('button', { type: 'button', className: 'btn btn-secondary btn-sm', textContent: 'Split', disabled: true, title: 'Move the selected files of one scene into a new scene' });
+    const chosen = () => block.files.filter((c) => boxes.get(c.file.id).checked);
+    // Split works inside one scene, and that scene keeps at least one file.
+    const splitScene = () => {
+      const list = chosen();
+      const scene = list[0]?.scene;
+      return scene && list.every((c) => c.scene === scene) && list.length < scene.files.length ? scene : null;
+    };
+    split.onclick = () => openSplitModal(splitScene(), chosen().map((c) => c.file), actions.reload);
+
+    const rows = block.files.map(({ scene, file }) => {
+      const box = el('input', { type: 'checkbox', onchange: () => (split.disabled = !splitScene()) });
+      box.setAttribute('aria-label', `Select ${file.basename} to split off`);
+      boxes.set(file.id, box);
+      const suggested = file.id === suggestedId;
+      const keep = el('button', { type: 'button', className: `btn ${suggested ? 'btn-success' : 'btn-secondary'} dm-keep`, textContent: suggested ? `Keep (${auto.trail.join(', ') || 'suggested'})` : 'Keep this' });
+      keep.dataset.dmKeep = file.id;
+      if (file.missing) { keep.disabled = true; keep.title = 'This file is not on the disk'; }
+      keep.onclick = () => (block.scenes.length > 1 ? openModal(block.scenes, file.id, () => actions.resolved(block)) : openCleanupModal(scene, file.id, () => actions.resolved(block)));
+      const cells = [
+        box,
+        spriteCell(scene, file),
+        el('div', {}, el('div', {}, el('a', { href: `/scenes/${scene.id}`, textContent: file.basename }), file.missing ? missingPill() : ''), el('div', { className: 'scene-path', textContent: file.path })),
+        el('a', { href: `/scenes/${scene.id}`, textContent: scene.title || `Scene ${scene.id}` }),
+        fmtDur(file.duration),
+        fmtSize(file.size),
+        `${file.width}x${file.height}`,
+        `${Math.round(file.frame_rate || 0)} fps`,
+        el('span', {}, `${((file.bit_rate || 0) / 1e6).toFixed(2)} mbps`, bandPill(file)),
+        file.video_codec || '',
+        phashCell(file, reference),
+        oshashCell(file, files),
+        keep,
+      ];
+      return el('tr', {}, cells.map((c) => el('td', {}, c)));
+    });
+
+    const title = block.scenes.find((s) => s.title)?.title || files[0].basename;
+    const mark = rating.suggest ? 'dm-band-ok' : 'dm-band-very-low';
+    return el('section', { className: 'dm-block' },
+      el('div', { className: 'dm-head' },
+        el('h2', { textContent: title }),
+        el('span', { className: `dm-band dm-verdict ${mark}`, textContent: rating.label }),
+        el('span', { textContent: `${block.scenes.length} ${block.scenes.length === 1 ? 'scene' : 'scenes'}, ${files.length} files, ${fmtSize(totalSize(block.scenes))}` })),
+      auto.manual ? el('div', { className: 'dm-badge dm-manual', textContent: `no suggestion: ${auto.manual}` }) : '',
+      scrollRegion(`Files of ${title}`, el('table', { className: 'table table-striped dm-files' },
+        el('thead', {}, el('tr', {}, HEADS.map((t) => el('th', { scope: 'col', textContent: t })))),
+        el('tbody', {}, rows))),
+      el('button', { type: 'button', className: 'btn btn-secondary btn-sm', textContent: 'Compare frames', onclick: () => openCompare(block) }), ' ', split);
+  }
+
+  // ---- the page ----
+  const ACCURACY = [[0, 'Exact'], [4, 'High'], [8, 'Medium'], [10, 'Low']];
+  const LENGTH = [[-1, 'Any'], [0, '0 s'], [1, '1 s'], [5, '5 s'], [10, '10 s']];
+  const SIZES = [10, 20, 30, 40, 50, 100, 150, 200, 250, 500, 750, 1000, 1250, 1500];
+
+  function mount(root) {
+    const params = pageParams(location.search);
+    let blocks = [];
+    let seq = 0;
+    let alive = true;
+    const status = el('p', { textContent: '' });
+    status.setAttribute('role', 'status');
+    const note = el('p');
+    const phash = el('div');
+    const list = el('div');
+    const pager = el('div', { className: 'dm-pager' });
+
+    const saveUrl = () => history.replaceState(history.state, '', `${location.pathname}?${new URLSearchParams(params)}`);
+    const select = (label, key, options, reload) => {
+      const input = el('select', { className: 'form-control', onchange: () => {
+        params[key] = Number(input.value);
+        params.page = 1;
+        saveUrl();
+        if (reload) load(); else draw();
+      } }, options.map(([value, text]) => el('option', { value, textContent: text })));
+      input.value = params[key];
+      return el('label', {}, label, input);
+    };
+
+    function draw() {
+      params.page = clampPage(params.page, blocks.length, params.size);
+      const pages = Math.max(1, Math.ceil(blocks.length / params.size));
+      const shown = blocks.slice((params.page - 1) * params.size, params.page * params.size);
+      status.textContent = blocks.length ? `${blocks.length} ${blocks.length === 1 ? 'block' : 'blocks'}, largest first` : 'No duplicates with these settings.';
+      list.replaceChildren(...shown.map((b) => blockNode(b, actions)));
+      const turn = (step, text) => el('button', { type: 'button', className: 'btn btn-secondary btn-sm', textContent: text, disabled: params.page + step < 1 || params.page + step > pages, onclick: () => { params.page += step; saveUrl(); draw(); window.scrollTo(0, 0); } });
+      pager.replaceChildren(...(pages > 1 ? [turn(-1, 'Previous page'), el('span', { textContent: `Page ${params.page} of ${pages}` }), turn(1, 'Next page')] : []));
+      // A file that is gone gets its mark when the probe of its stream answers.
+      // Only scenes that are not probed yet: a cached answer would start a redraw again and again.
+      probeMany(shown.flatMap((b) => b.scenes).filter((s) => !probed.has(s.id)), () => { if (alive) draw(); });
+    }
+
+    async function load() {
+      const mine = ++seq; // an answer for an older setting is ignored
+      status.textContent = 'Searching for duplicates...';
+      probed.clear(); // the new scene objects carry no "missing" mark yet
+      list.replaceChildren();
+      pager.replaceChildren();
+      try {
+        const [found, multi] = await Promise.all([gql(Q.duplicates, { distance: params.distance, duration: params.durationDiff }), gql(Q.multi)]);
+        if (mine !== seq || !alive) return;
+        // Both queries can return the same scene: one object for each id.
+        const byId = new Map([...found.findDuplicateScenes.flat(), ...multi.findScenes.scenes].map((s) => [s.id, s]));
+        const one = (s) => byId.get(s.id);
+        blocks = buildBlocks(found.findDuplicateScenes.map((g) => g.map(one)), multi.findScenes.scenes.map(one)).filter((b) => b.files.length > 1);
+        draw();
+      } catch (e) {
+        if (mine === seq) status.textContent = `Failed to read the duplicates: ${e.message}`;
+      }
+    }
+
+    const actions = {
+      resolved: (block) => { blocks = blocks.filter((b) => b !== block); note.textContent = ''; draw(); saveUrl(); },
+      reload: (text) => { note.textContent = text || ''; load(); },
+    };
+
+    async function drawPhashButton() {
+      const { count } = (await gql(Q.noPhash)).findScenes;
+      if (!count || !alive) return;
+      const button = el('button', { type: 'button', className: 'btn btn-primary btn-sm', textContent: 'Generate phashes' });
+      button.onclick = async () => {
+        button.disabled = true;
+        try {
+          await followJob((await gql(Q.phash)).metadataGenerate, button, 'Generating phashes');
+          button.textContent = 'Finished - search again';
+          button.onclick = () => { phash.replaceChildren(); load(); };
+        } catch (e) {
+          button.textContent = `Failed: ${e.message}`;
+        }
+        button.disabled = false;
+      };
+      phash.replaceChildren(el('p', {}, `Missing phashes for ${count} ${count === 1 ? 'scene' : 'scenes'}. `, button));
+    }
+
+    const page = el('div', { className: 'dm-page' },
+      el('h1', { textContent: 'Duplicates' }),
+      el('div', { className: 'dm-controls' },
+        select('Accuracy', 'distance', ACCURACY, true),
+        select('Length difference', 'durationDiff', LENGTH, true),
+        select('Blocks for each page', 'size', SIZES.map((n) => [n, String(n)]), false)),
+      phash, note, status, list, pager);
+    page.setAttribute('role', 'main'); // Stash has no main landmark
+    root.replaceChildren(page);
+    load();
+    drawPhashButton().catch((e) => console.error('duplicate-merger', e));
+    return () => { alive = false; };
+  }
+
+  // The plugin API has no hook for the settings page, so the button goes into its "Scene Tools" card by DOM.
+  function addToolButton() {
+    const h1 = [...document.querySelectorAll('.setting-section > h1')].find((h) => h.textContent.trim() === 'Scene Tools');
+    const card = h1?.parentElement.querySelector('.card');
+    if (!card || card.querySelector('[data-dm-link]')) return;
+    const row = el('div', { className: 'setting' }, el('div', {}, el('h3', {}, el('a', { href: PAGE_PATH }, el('button', { type: 'button', className: 'btn btn-primary', textContent: 'Duplicates' })))), el('div'));
+    row.dataset.dmLink = '1';
+    card.append(row);
+  }
+  new MutationObserver(addToolButton).observe(document.body, { childList: true, subtree: true });
+
+  let dispose = null;
+  const setRef = (node) => {
+    if (node) dispose = mount(node);
+    else { dispose?.(); dispose = null; }
+  };
+  const Page = () => window.PluginApi.React.createElement('div', { ref: setRef });
+  window.PluginApi.register.route(PAGE_PATH, Page);
 })();

@@ -135,7 +135,7 @@
     return [...new Set(scenes.flatMap((s) => idsOf(s[field])))];
   }
 
-  // ---- how alike the files of one scene are ----------------------------------------------------
+  // ---- how alike two files are ----------------------------------------------------
   const fingerprint = (file, type) => (file.fingerprints || []).find((x) => x.type === type)?.value ?? null;
 
   // Bits that differ between two hex phashes, or null when one is missing.
@@ -149,28 +149,13 @@
 
   // Same steps as the accuracy levels of the native Duplicate Checker: exact 0, high 4, medium 8.
   const PHASH_BANDS = [[0, 'same'], [4, 'close'], [8, 'similar'], [Infinity, 'differs']];
-
-  // Per file: the distance to the nearest other file of the scene, its band, and whether another
-  // file has the same oshash (a byte-identical copy). Nearest, so a file that matches one other file is fine.
-  function fileSimilarity(files) {
-    return files.map((f) => {
-      const others = files.filter((o) => o.id !== f.id);
-      const ds = others.map((o) => phashDistance(fingerprint(f, 'phash'), fingerprint(o, 'phash'))).filter((d) => d !== null);
-      const distance = ds.length ? Math.min(...ds) : null;
-      const oshash = fingerprint(f, 'oshash');
-      return {
-        id: f.id, phash: fingerprint(f, 'phash'), oshash, distance,
-        band: distance === null ? null : PHASH_BANDS.find(([max]) => distance <= max)[1],
-        sameOshash: !!oshash && others.some((o) => fingerprint(o, 'oshash') === oshash),
-      };
-    });
-  }
+  const distanceBand = (distance) => PHASH_BANDS.find(([max]) => distance <= max)[1];
 
   // ---- order by size: the groups that free the most space come first -----------------------------
   const totalSize = (scenes) => scenes.reduce((n, s) => n + (s.files || []).reduce((m, f) => m + (f.size || 0), 0), 0);
   const sortBySize = (list, sizeOf) => list.map((x, i) => ({ x, i, size: sizeOf(x) })).sort((a, b) => b.size - a.size || a.i - b.i).map((e) => e.x);
 
-  const api = { totalSize, sortBySize, phashDistance, fileSimilarity, pickKeeper, findConflicts, unionIds, targetSide, shortSide, leanBps, bitrateRatio, bitrateBand, bandWithoutCodec, BANDS };
+  const api = { totalSize, sortBySize, phashDistance, distanceBand, fingerprint, pickKeeper, findConflicts, unionIds, targetSide, shortSide, leanBps, bitrateRatio, bitrateBand, bandWithoutCodec, BANDS };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.DupRank = api;
 })(typeof window !== 'undefined' ? window : globalThis);

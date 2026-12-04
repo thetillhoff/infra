@@ -1,0 +1,19 @@
+name: File Sprites
+description: Makes sprites for every video file, also for a file that is not primary.
+version: 0.1.0
+
+exec:
+  - python3
+  - "{pluginDir}/file_sprites.py"
+interface: raw
+
+tasks:
+  - name: Generate file sprites
+    description: Makes the missing sprites of all files.
+    defaultArgs:
+      mode: generate
+
+ui:
+  javascript:
+    - hooks.js
+    - file-sprites.js

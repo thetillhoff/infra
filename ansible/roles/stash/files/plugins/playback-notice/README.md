@@ -11,7 +11,7 @@ On a scene page, the plugin waits for the first play. Then it checks the video:
 
 The notice sits on top of the player and has a close button. It says one of these:
 
-- The file is missing on the disk, with its path. If the scene has other files, a link opens the Duplicate Checker.
+- The file is missing on the disk, with its path. If the scene has other files, a link opens the duplicate list (`/duplicates`).
 - The stream answers, but the video does not start. The notice names the codec. The browser may not play it.
 - The stream answers with another status, or does not answer.
 

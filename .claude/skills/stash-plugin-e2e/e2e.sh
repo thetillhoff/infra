@@ -11,6 +11,9 @@ DIR=${E2E_DIR:-$HOME/.cache/$NAME}
 PLUGINS=$(cd "$(dirname "$0")/../../../ansible/roles/stash/files/plugins" && pwd)
 URL=http://127.0.0.1:$PORT/graphql
 PW_IMAGE=mcr.microsoft.com/playwright:v1.63.0-noble
+# The image of blackhole: it holds the python3 that plugin tasks need.
+STASH_IMAGE=stash-e2e-image
+DOCKERDIR=$(cd "$PLUGINS/.." && pwd)
 
 gql() { curl -s "$URL" -H 'Content-Type: application/json' -d "$(node -e 'console.log(JSON.stringify({query: process.argv[1]}))' "$1")"; }
 
@@ -23,8 +26,9 @@ up)
 				-c:v libx264 -crf 24 -pix_fmt yuv420p -c:a aac -shortest "$DIR/videos/test-${spec%:*}.mp4"
 		done
 	fi
+	docker build -q -t "$STASH_IMAGE" "$DOCKERDIR" >/dev/null
 	docker container inspect "$NAME" >/dev/null 2>&1 || \
-		docker run -d --name "$NAME" -p "127.0.0.1:$PORT:9999" -v "$DIR/videos:/data:z" -v "$DIR/config:/root/.stash:z" stashapp/stash:latest >/dev/null
+		docker run -d --name "$NAME" -p "127.0.0.1:$PORT:9999" -v "$DIR/videos:/data:z" -v "$DIR/config:/root/.stash:z" "$STASH_IMAGE" >/dev/null
 	until curl -s "$URL" -H 'Content-Type: application/json' -d '{"query":"{ systemStatus { status } }"}' | grep -q status; do sleep 1; done
 	if curl -s "$URL" -H 'Content-Type: application/json' -d '{"query":"{ systemStatus { status } }"}' | grep -q SETUP; then
 		gql 'mutation { setup(input: { configLocation: "/root/.stash/config.yml", stashes: [{ path: "/data", excludeVideo: false, excludeImage: true }], databaseFile: "/root/.stash/stash-go.sqlite", generatedLocation: "/root/.stash/generated", cacheLocation: "/root/.stash/cache", storeBlobsInDatabase: true, blobsLocation: "/root/.stash/blobs" }) }'
