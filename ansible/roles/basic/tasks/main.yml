@@ -73,4 +73,5 @@
     force: yes # discard local changes
     single_branch: yes
     version: main
-  become: false
+  # Not `become: false`: ansible_become of the inventory wins over it, and git then runs as root.
+  become_user: "{{ ansible_user }}"
