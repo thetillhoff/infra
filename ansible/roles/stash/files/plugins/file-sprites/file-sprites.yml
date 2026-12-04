@@ -12,3 +12,8 @@ tasks:
     description: Makes the missing sprites of all files.
     defaultArgs:
       mode: generate
+
+ui:
+  javascript:
+    - hooks.js
+    - file-sprites.js

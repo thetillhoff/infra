@@ -20,3 +20,16 @@ A merge of Stash deletes the sprites of the source scenes, although their files 
 
 - The format is a copy of `internal/manager/generator_sprite.go` of Stash 0.32. Compare the output again after an upgrade of Stash: run both generators for one scene and compare the VTT files.
 - Tests: `docker run --rm -v "$PWD:/work:z" -w /work python:3-slim python3 -I -m unittest`.
+
+## Hooks in the browser
+
+Stash has no plugin hook for a task or a file, so `file-sprites.js` handles the GraphQL calls of the UI. A call by API or script starts no hook. Other plugins use `window.FileSprites` (`generate`, `prune`, `withKeptSprites`).
+
+| UI call | Effect |
+| --- | --- |
+| Generate with sprites | Our task makes the sprites of all files of the selection. Stash gets the other options only. |
+| Merge | `keep` before, `restore` after |
+| Delete of a file or scene, Clean | Clean Generated (sprites only) and `purge` |
+| Clean Generated with sprites | `purge` |
+
+Test: `node --test`.
