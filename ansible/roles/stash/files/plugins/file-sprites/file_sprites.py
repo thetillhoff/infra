@@ -170,10 +170,12 @@ def keyframe_screenshots(path, codec, scale, out_dir, duration, count):
     def keyframes():
         return sorted(n for n in os.listdir(out_dir) if n.startswith("k"))
 
+    # a video with only keyframes must not fill the disk
+    thin = f"select='isnan(prev_selected_t)+gte(t-prev_selected_t,{duration / count / 4})'"
     picks = None
     try:
         text = run(["ffmpeg", "-hide_banner", "-nostats", "-y", "-skip_frame", "nokey", "-i", path, "-an", "-sn",
-                    "-vf", f"{scale},showinfo", "-fps_mode", "passthrough", "-c:v", "bmp", "-f", "image2",
+                    "-vf", f"{thin},{scale},showinfo", "-fps_mode", "passthrough", "-frames:v", str(4 * count + 4), "-c:v", "bmp", "-f", "image2",
                     "-start_number", "0", os.path.join(out_dir, "k%05d.bmp")], log_output=True)
         times = [float(t) for t in re.findall(r"showinfo.*pts_time:\s*([-0-9.]+)", text)]
         if len(times) == len(keyframes()):

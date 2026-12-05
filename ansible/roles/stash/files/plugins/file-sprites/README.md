@@ -8,7 +8,7 @@ It makes the missing sprites. Arguments: `sceneIds`, `paths` (without both: all 
 
 ## Speed and timing
 
-One `ffmpeg` call reads the whole file and decodes its keyframes only. Each tile shows the keyframe nearest to its time, so it can differ from the frame that Stash takes. The VTT times are those of Stash.
+One `ffmpeg` call reads the whole file and decodes its keyframes only. Each tile shows a keyframe near its time, so it can differ from the frame that Stash takes. The VTT times are those of Stash.
 
 The task takes each frame by itself (exact, slower) in these cases:
 

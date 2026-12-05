@@ -223,6 +223,14 @@ class KeyframeTest(unittest.TestCase):
             self.assertEqual(read(os.path.join(tmp, "00001.bmp")), b"k00001.bmp")
 
 
+    def test_the_keyframe_pass_writes_a_bounded_number_of_frames(self):
+        with tempfile.TemporaryDirectory() as tmp, mock.patch("file_sprites.run", return_value="") as run_:
+            keyframe_screenshots("/a.mp4", "h264", "scale=160:-2", tmp, 810.0, 81)
+        args = run_.call_args.args[0]
+        self.assertEqual(args[args.index("-frames:v") + 1], "328")
+        self.assertIn("gte(t-prev_selected_t,2.5)", args[args.index("-vf") + 1])  # a quarter of a tile
+
+
 class ProcessTest(unittest.TestCase):
     def test_a_command_over_the_time_limit_fails(self):
         with self.assertRaisesRegex(Exception, "time limit"):
