@@ -22,7 +22,7 @@ Each condition applies to all files of the block, because Stash chains matches (
 
 Each row shows the sprite of its file (plugin `file-sprites`, which this plugin requires). "Generate sprite" makes a missing one, and shows why when it cannot. "Compare frames" shows the sprites of a block side by side in a grid. The frames of two files line up only when their lengths are equal.
 
-A merge keeps the sprites, and a delete removes them (`file-sprites`).
+A merge keeps the sprites. A delete removes the sprites of the deleted files only, if no other file has the same oshash (`file-sprites`).
 
 ## What a run does
 
@@ -74,6 +74,10 @@ A scene can hold files that were merged by mistake. Tick one or more files of on
 3. `sceneAssignFile` moves each further chosen file into the new scene.
 
 The new scene has no metadata. Tags, performers and the rating stay on the old scene. Nothing is deleted. At least one file must stay in the old scene. If a move fails after the new scene exists, the dialog names the new scene and the files in it.
+
+## Automode
+
+"Automode..." resolves the blocks where exactly one file is on the disk. It keeps that file and removes the records of the others. It first lists what it will do, over all pages, and looks at the disk again before it runs. It leaves a block whose scenes differ in picture or in a value such as the title. The first error stops it.
 
 ## Files missing on disk
 

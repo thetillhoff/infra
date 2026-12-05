@@ -48,7 +48,13 @@
     await purge(false);
   }
 
-  window.FileSprites = { generate, prune, withKeptSprites: (sceneIds, run) => withKept(sceneIds, run, ops) };
+  // After a delete by another plugin: only the sprites of those files, which is much faster than a full clean.
+  async function remove(oshashes) {
+    if (oshashes.length) await operation({ mode: 'remove', oshashes });
+    await purge(false);
+  }
+
+  window.FileSprites = { generate, remove, withKeptSprites: (sceneIds, run) => withKept(sceneIds, run, ops) };
 
   const ok = async (res) => res.ok && !(await res.clone().json().catch(() => ({ errors: true }))).errors;
   const answer = (body) => new Response(JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json' } });

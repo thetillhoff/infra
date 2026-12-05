@@ -340,7 +340,7 @@ test('merge: a target path that another file holds stops the run before any writ
 });
 
 // ---- sprites: kept over the merge, pruned after the delete ----
-const spriteSpy = (calls) => ({ withKeptSprites: async (ids, run) => { calls.push(['keep', ids]); return run(); }, prune: async () => { calls.push(['spritePrune']); } });
+const spriteSpy = (calls) => ({ withKeptSprites: async (ids, run) => { calls.push(['keep', ids]); return run(); }, remove: async (hashes) => { calls.push(['spritePrune', hashes]); } });
 
 test('the merge keeps the sprites and the delete prunes them', async () => {
   const { scenes, r, conflicts } = setup();
@@ -352,10 +352,11 @@ test('the merge keeps the sprites and the delete prunes them', async () => {
 
 test('cleanup: the delete prunes the sprites, and a failed prune only goes to the log', async () => {
   const { runCleanup } = require('./plan.js');
-  const one = sc('1', [f('10'), f('11')]);
+  const one = sc('1', [f('10', { fingerprints: [{ type: 'oshash', value: 'h10' }] }), f('11')]);
   const { gql, calls } = cleanupGql(one);
   const out = [];
-  await runCleanup(one, '11', gql, (m) => out.push(m), {}, ok, { prune: async () => { calls.push(['spritePrune']); throw new Error('boom'); } });
+  await runCleanup(one, '11', gql, (m) => out.push(m), {}, ok, { remove: async (hashes) => { calls.push(['spritePrune', hashes]); throw new Error('boom'); } });
+  assert.deepEqual(calls.find((c) => c[0] === 'spritePrune')[1], ['h10']);
   const names = calls.map((c) => c[0]);
   assert.equal(names.indexOf('spritePrune'), names.indexOf('deleteFiles') + 1);
   assert.ok(out.some((m) => m.includes('boom')));

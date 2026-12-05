@@ -394,6 +394,19 @@ def purge(generated, now, dry_run):
     return gone
 
 
+def remove_sprites(gql, generated, hashes):
+    """Removes the sprites of deleted files, unless another file of Stash has the same oshash."""
+    if any(os.path.basename(h) != h or h in ("", ".", "..") for h in hashes):
+        raise ValueError("bad oshash")
+    query = "query ($hash: String!) { findScenes(scene_filter: {oshash: {value: $hash, modifier: EQUALS}}) { count } }"
+    unused = [h for h in hashes if not gql(query, {"hash": h})["findScenes"]["count"]]
+    for oshash in unused:
+        for path in targets(generated, oshash):
+            if os.path.exists(path):
+                os.remove(path)
+    return len(unused)
+
+
 # ---- the entry point ------------------------------------------------------------------------
 def client(conn):
     scheme = conn.get("Scheme") or "http"
@@ -446,6 +459,8 @@ def handle(data):
     if mode == "restore":
         restore(generated, args["token"])
         return {}
+    if mode == "remove":
+        return {"removed": remove_sprites(gql, generated, args.get("oshashes") or [])}
     if mode == "purge":
         return {"removed": len(purge(generated, time.time(), bool(args.get("dryRun"))))}
     if mode == "generate":

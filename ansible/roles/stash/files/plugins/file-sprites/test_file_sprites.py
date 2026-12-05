@@ -7,7 +7,7 @@ import time
 import unittest
 from unittest import mock
 
-from file_sprites import SkipFile, TimedOut, broken as broken_video, check_readable, generate_all, keep, keyframe_screenshots, nearest_keyframes, probe, purge, recording, remove_leftovers, restore, run, screenshot, select_files, sprite_count, tag_broken, vtt
+from file_sprites import SkipFile, TimedOut, broken as broken_video, check_readable, generate_all, keep, keyframe_screenshots, nearest_keyframes, probe, purge, recording, remove_leftovers, remove_sprites, restore, run, screenshot, select_files, sprite_count, tag_broken, vtt
 
 DEFAULT = {"useCustomSpriteInterval": False, "spriteInterval": 30, "minimumSprites": 10, "maximumSprites": 500}
 
@@ -268,6 +268,21 @@ class TagTest(unittest.TestCase):
     def test_a_file_knows_every_scene_that_holds_it(self):
         scenes = [scene("1", file("10", "/a", "h1")), scene("2", file("20", "/b", "h1"))]
         self.assertEqual(select_files(scenes)[0]["scenes"], ["1", "2"])
+
+
+class RemoveTest(unittest.TestCase):
+    def test_only_the_sprites_that_no_file_uses_any_more_are_removed(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            os.makedirs(os.path.join(tmp, "vtt"))
+            for name in ("h1_sprite.jpg", "h1_thumbs.vtt", "h2_sprite.jpg", "h2_thumbs.vtt", "h3_sprite.jpg"):
+                open(os.path.join(tmp, "vtt", name), "w").close()
+            gql = lambda query, variables=None: {"findScenes": {"count": 1 if variables["hash"] == "h2" else 0}}
+            self.assertEqual(remove_sprites(gql, tmp, ["h1", "h2", "h4"]), 2)
+            self.assertEqual(sorted(os.listdir(os.path.join(tmp, "vtt"))), ["h2_sprite.jpg", "h2_thumbs.vtt", "h3_sprite.jpg"])
+
+    def test_a_hash_with_a_path_is_rejected(self):
+        with self.assertRaises(ValueError):
+            remove_sprites(lambda *a: {"findScenes": {"count": 0}}, "/tmp", ["../x"])
 
 
 class ProcessTest(unittest.TestCase):

@@ -34,6 +34,7 @@ A merge of Stash deletes the sprites of the source scenes, although their files 
 | --- | --- |
 | `keep` (`sceneIds`) | Hard links the sprites of the primary files into `<generated>/file-sprites-keep/<token>/`, returns `token` |
 | `restore` (`token`) | Links back each sprite that is gone, removes the subfolder |
+| `remove` (`oshashes`) | Removes the sprites of these hashes, if no file of Stash has the hash |
 | `purge` (`dryRun`) | Removes subfolders that are older than 10 minutes (a stopped merge) |
 
 ## Limits
@@ -43,7 +44,7 @@ A merge of Stash deletes the sprites of the source scenes, although their files 
 
 ## Hooks in the browser
 
-Stash has no plugin hook for a task or a file, so `file-sprites.js` handles the GraphQL calls of the UI. A call by API or script starts no hook. Other plugins use `window.FileSprites` (`generate`, `prune`, `withKeptSprites`).
+Stash has no plugin hook for a task or a file, so `file-sprites.js` handles the GraphQL calls of the UI. A call by API or script starts no hook. Other plugins use `window.FileSprites` (`generate`, `remove`, `withKeptSprites`).
 
 | UI call | Effect |
 | --- | --- |

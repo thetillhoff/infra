@@ -2,7 +2,7 @@
 (function (root) {
   'use strict';
 
-  const { totalSize, sortBySize, phashDistance, fingerprint } = typeof require === 'function' ? require('./rank.js') : root.DupRank;
+  const { totalSize, sortBySize, phashDistance, fingerprint, findConflicts } = typeof require === 'function' ? require('./rank.js') : root.DupRank;
   const MAX_LENGTH_DIFF = 2; // seconds, as the "longer duration" rule
   const MAX_DISTANCE = 4; // the accuracy "High" of Stash
 
@@ -33,6 +33,19 @@
     return result('same', 'Same video', true);
   }
 
+  // Automode: the blocks where exactly one file is on the disk. Scenes that differ in picture or
+  // metadata still need a person.
+  function autoPicks(blocks) {
+    return blocks.flatMap((block) => {
+      const present = block.files.filter((c) => !c.file.missing);
+      if (present.length !== 1 || block.files.length < 2) return [];
+      const keep = present[0];
+      const others = block.scenes.filter((s) => s.id !== keep.scene.id);
+      if (others.length && (!verdict(block.files.map((c) => c.file)).suggest || findConflicts(keep.scene, others).length)) return [];
+      return [{ block, keep, drop: block.files.filter((c) => c !== keep) }];
+    });
+  }
+
   // The URL parameters and defaults of the native Duplicate Checker.
   function pageParams(search) {
     const query = new URLSearchParams(search);
@@ -44,7 +57,7 @@
   }
   const clampPage = (page, count, size) => Math.min(page, Math.max(1, Math.ceil(count / size)));
 
-  const api = { buildBlocks, verdict, pageParams, clampPage };
+  const api = { buildBlocks, autoPicks, verdict, pageParams, clampPage };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.DupGroups = api;
 })(typeof window !== 'undefined' ? window : globalThis);

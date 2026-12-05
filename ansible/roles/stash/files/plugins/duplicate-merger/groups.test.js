@@ -45,3 +45,25 @@ test('a page past the end shows the last page', () => {
   assert.equal(clampPage(2, 11, 10), 2);
   assert.equal(clampPage(1, 0, 10), 1);
 });
+
+// ---- automode: one file is on the disk, all others are missing ----
+{
+  const { autoPicks } = require('./groups.js');
+  const file = (id, missing, phash = 'ffffffffffffffff') => ({ id, missing, duration: 600, fingerprints: [{ type: 'oshash', value: `o${id}` }, { type: 'phash', value: phash }] });
+  const scene = (id, files, o = {}) => ({ id, title: '', performers: [], files, ...o });
+  const block = (...scenes) => ({ scenes, files: scenes.flatMap((s) => s.files.map((f) => ({ scene: s, file: f }))) });
+
+  test('automode takes a block with exactly one file on the disk', () => {
+    const picks = autoPicks([block(scene('1', [file('10', true), file('11', false)])), block(scene('2', [file('20', true)]), scene('3', [file('30', false)]))]);
+    assert.deepEqual(picks.map((p) => [p.keep.file.id, p.drop.map((d) => d.file.id)]), [['11', ['10']], ['30', ['20']]]);
+  });
+
+  test('automode leaves every other block', () => {
+    assert.deepEqual(autoPicks([
+      block(scene('1', [file('10', false), file('11', false), file('12', true)])), // two files exist
+      block(scene('2', [file('20', true), file('21', true)])), // none exists
+      block(scene('3', [file('30', false)], { title: 'a' }), scene('4', [file('40', true)], { title: 'b' })), // metadata differs
+      block(scene('5', [file('50', false)]), scene('6', [file('60', true, '0000000000000000')])), // picture differs
+    ]), []);
+  });
+}

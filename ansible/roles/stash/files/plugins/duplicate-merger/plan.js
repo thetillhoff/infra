@@ -58,9 +58,10 @@
   }
 
   // The plugin file-sprites in the page. Without it nothing is kept and nothing is pruned.
-  const NO_SPRITES = { withKeptSprites: (ids, run) => run(), prune: async () => {} };
-  async function pruneSprites(sprites, log) {
-    try { await sprites.prune(); } catch (e) { log(`sprites of the deleted files were not removed: ${e.message}`); }
+  const NO_SPRITES = { withKeptSprites: (ids, run) => run(), remove: async () => {} };
+  const oshashes = (files) => uniq(files.map((f) => (f.fingerprints || []).find((p) => p.type === 'oshash')?.value).filter(Boolean));
+  async function removeSprites(hashes, sprites, log) {
+    try { await sprites.remove(hashes); } catch (e) { log(`sprites of the deleted files were not removed: ${e.message}`); }
   }
 
   // Runs after the delete, so the name and the folder of a deleted file are free. A failure here
@@ -117,6 +118,7 @@
       keeperBasename: keeper.file.basename,
       deleteIds: gone.map((l) => l.file.id),
       deleteFolders: uniq(gone.map((l) => dirOf(l.file.path))),
+      deleteHashes: oshashes(gone.map((l) => l.file)),
       keeperFolder: dirOf(keeper.file.path),
       move: moveInput(keeper.file, move.nameFrom, move.folderFrom),
       required: { performers: input.performer_ids, tags: input.tag_ids },
@@ -196,7 +198,7 @@
         if (plan.deleteIds.length) {
           await call('deleteFiles (from disk)', Q.deleteFiles, { ids: plan.deleteIds });
           folders.push(...plan.deleteFolders);
-          if (!dry) await pruneSprites(sprites, log);
+          if (!dry) await removeSprites(plan.deleteHashes, sprites, log);
         }
         if (plan.move) {
           if (dry) log(`[dry run] would run moveFiles ${JSON.stringify(plan.move)}`);
@@ -234,7 +236,7 @@
         await assertKeeperOnDisk(scene.id, gql, probe, have[0], keepFileId, log);
         log(`run deleteFiles ${deleteIds.join(',')}`);
         await gql(Q.deleteFiles, { ids: deleteIds });
-        await pruneSprites(sprites, log);
+        await removeSprites(oshashes(scene.files.filter((f) => deleteIds.includes(f.id))), sprites, log);
         folders.push(...scene.files.filter((f) => deleteIds.includes(f.id)).map((f) => dirOf(f.path)));
       }
       if (input) {

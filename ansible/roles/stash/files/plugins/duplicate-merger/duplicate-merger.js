@@ -4,7 +4,7 @@
   'use strict';
 
   const { pickKeeper, findConflicts, resolutionBand, bitrateBand, bandWithoutCodec, bitrateRatio, phashDistance, distanceBand, fingerprint, totalSize } = window.DupRank;
-  const { buildBlocks, verdict, pageParams, clampPage } = window.DupGroups;
+  const { buildBlocks, autoPicks, verdict, pageParams, clampPage } = window.DupGroups;
   const { Q, buildPlan, runPlan, runCleanup, runSplit, moveInput, targetTaken, markMissing } = window.DupPlan;
   const PAGE_PATH = '/duplicates';
   const el = (tag, props = {}, ...kids) => {
@@ -254,6 +254,53 @@
       needReview ? el('label', {}, review, ' I checked the choices above') : '',
       el('div', { style: 'margin-top:1rem' }, run, ' ', closeButton(() => close())),
       log]);
+  }
+
+  // ---- automode -------------------------------------------------------------------------------
+  const pickKey = (p) => `${p.keep.file.id}:${p.drop.map((c) => c.file.id).join(',')}`;
+  // Looks at the disk again for every file, so an old mark never decides a delete.
+  async function freshPicks(blocks) {
+    const files = blocks.flatMap((b) => b.files.map((c) => c.file));
+    files.forEach((f) => delete f.missing);
+    await markMissing(files, new Map(), gql);
+    return autoPicks(blocks);
+  }
+
+  async function openAutoModal(blocks, done) {
+    const summary = el('p', { textContent: 'Checking which files exist...' });
+    summary.setAttribute('role', 'status');
+    const rows = el('div');
+    const log = el('pre', { textContent: '' });
+    const run = el('button', { className: 'btn btn-danger', textContent: 'Run', disabled: true });
+    let close = () => {};
+    let ran = false;
+    close = dialog('Automode: keep the only file that exists', [summary, rows,
+      el('div', { style: 'margin-top:1rem' }, run, ' ', closeButton(() => { close(); if (ran) done(); })), log], true);
+    let listed;
+    try { listed = await freshPicks(blocks); } catch (e) { summary.textContent = `Failed to check the files: ${e.message}`; return; }
+    const count = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
+    summary.textContent = listed.length
+      ? `${count(listed.length, 'block')}, ${count(listed.reduce((n, p) => n + p.block.scenes.length, 0), 'scene')}: ${count(listed.reduce((n, p) => n + p.drop.length, 0), 'record')} of missing files will be removed.`
+      : 'No block has exactly one file on the disk.';
+    rows.replaceChildren(...listed.map((p) => el('div', { style: 'margin-bottom:.5rem' },
+      el('div', { textContent: `Keep ${p.keep.file.path}` }), ...p.drop.map((c) => el('div', { className: 'dm-del', textContent: `Remove ${c.file.path}` })))));
+    run.disabled = !listed.length;
+    run.onclick = async () => {
+      run.disabled = true;
+      ran = true;
+      const write = (m) => (log.textContent += m + '\n');
+      try {
+        const keys = new Set(listed.map(pickKey));
+        // Only what the list showed and what is still true now.
+        const picks = (await freshPicks(blocks)).filter((p) => keys.has(pickKey(p)));
+        for (const [i, p] of picks.entries()) {
+          write(`--- ${i + 1} of ${picks.length}: ${p.keep.file.path}`);
+          if (p.block.scenes.length > 1) await runPlan(buildPlan(p.block.scenes, p.keep, p.drop, []), gql, write, false, streamStatus, window.FileSprites);
+          else await runCleanup(p.keep.scene, p.keep.file.id, gql, write, {}, streamStatus, window.FileSprites);
+        }
+        write(`Finished: ${picks.length} of ${listed.length} blocks.`);
+      } catch (e) { write(`ERROR, automode stopped: ${e.message}`); }
+    };
   }
 
   // ---- one scene with several files: keep one, or split ----
@@ -514,7 +561,8 @@
       el('div', { className: 'dm-controls' },
         select('Accuracy', 'distance', ACCURACY, true),
         select('Length difference', 'durationDiff', LENGTH, true),
-        select('Blocks for each page', 'size', SIZES.map((n) => [n, String(n)]), false)),
+        select('Blocks for each page', 'size', SIZES.map((n) => [n, String(n)]), false),
+        el('button', { type: 'button', className: 'btn btn-secondary btn-sm', textContent: 'Automode...', onclick: () => openAutoModal(blocks, () => actions.reload()) })),
       phash, note, status, list, pager);
     page.setAttribute('role', 'main'); // Stash has no main landmark
     root.replaceChildren(page);
