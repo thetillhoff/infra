@@ -25,7 +25,7 @@ spec:
           type: RuntimeDefault
       containers:
       - name: umami
-        image: umamisoftware/umami:postgresql-v2.20.2
+        image: umamisoftware/umami:postgresql-v2.20.2@sha256:43472dbc93b55d268552f92e8d0149f35e04386026ba110f4b1cf2928df4226c
         resources:
           requests:
             memory: 128Mi

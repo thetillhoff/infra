@@ -24,7 +24,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: caddy
-          image: caddy:2.11.9-alpine
+          image: caddy:2.11.9-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0
           ports:
             - containerPort: 8443
           # TCP, not HTTP: the TLS site matches only its host name and proxies to the backend.
