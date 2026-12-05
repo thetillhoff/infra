@@ -100,7 +100,7 @@ Rules run in order. Each rule keeps the best files and the next rule decides bet
 3. A file with audio.
 4. The higher short side. A group with both a 720p and a 1080p file needs a choice: no file is suggested, and each row has a plain "Keep this" button. A file with a short side above 1080 loses to a file at or under 1080 (the copy that `video shrink` made). If every file is above 1080, no file is suggested.
 5. The higher frame rate, counted up to 30 fps (same cap as `video shrink`).
-6. The higher bitrate, counted up to the bottom of the "ok" band: 2.5 times the lean limit of `video` (350 kb/s at 720p, scaled by pixel count), after the codec factor. A file rated "low" never beats a file rated "ok" because it is smaller.
+6. The better bit rate rating, counted up to the bottom of the "ok" band: 2.5 times the lean limit of `video` (350 kb/s at 720p, scaled by pixel count), after the codec factor. A file rated "low" never beats a file rated "ok" because it is smaller.
 7. The smaller file.
 8. The older file, then the lower file ID.
 

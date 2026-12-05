@@ -58,7 +58,7 @@
     ['longer duration', (l) => best(l, (c) => c.file.duration || 0, DUR_TOLERANCE)],
     ['has audio', (l) => best(l, (c) => (c.file.audio_codec ? 1 : 0))],
     ['higher frame rate (up to 30)', (l) => best(l, (c) => fpsOf(c.file), 0.5)],
-    ['higher bitrate (up to "ok")', (l) => best(l, (c) => bitrateOf(c.file), 0)],
+    ['better bit rate rating', (l) => best(l, (c) => bitrateOf(c.file), 0)],
     ['smaller file', (l) => best(l, (c) => -(c.file.size || 0))],
     ['older file', (l) => best(l, (c) => -new Date(c.file.mod_time || 0).getTime())],
     ['lower file id', (l) => best(l, (c) => -Number(c.file.id))],
