@@ -56,7 +56,7 @@ When the files of a group differ in name or folder, both dialogs show two lists 
 
 Stash makes the phash from a montage of frames, so the phash strings of the same video are equal or differ in a few digits.
 
-- Phash: the number in brackets is the distance in bits to the reference file of the block (the suggested file, else the first). Green: 0. Light blue: up to 4. Pale amber: up to 8. Amber: more. These steps are the accuracy levels of Stash.
+- Phash: the number in brackets is the distance in bits to the reference file of the block (the suggested file, else the first). The reference itself is green and says "(reference)". Green: 0. Light blue: up to 4. Pale amber: up to 8. Amber: more. These steps are the accuracy levels of Stash.
 - Oshash: green when another file of the block has the same oshash. The oshash covers the file size and only the first and the last 64 KiB, so a match is almost certainly a byte-identical copy and not a proof.
 
 A file without a phash shows "-".
