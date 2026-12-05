@@ -46,7 +46,7 @@ Next to the resolution, a label rates the short side: "low" below 720 pixels, "o
 
 ## Codec
 
-hevc is green and h264 is blue, because hevc needs fewer bits for the same picture. The colour says nothing about the quality of one file. h264 plays in more browsers.
+hevc is green, h264 is blue and every other codec is yellow. hevc needs fewer bits than h264 for the same picture. The colour says nothing about the quality of one file. h264 plays in more browsers.
 
 ## Bit rate rating
 

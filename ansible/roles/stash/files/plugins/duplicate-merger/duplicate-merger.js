@@ -78,9 +78,9 @@
     return el('span', { className: `dm-band dm-band-${band.replace(' ', '-')}`, textContent: plain ? `${band}, due to codec` : band, title: plain ? `${title}. Without the codec factor (${f.video_codec} needs more bits than hevc) it would rate "${plain}".` : title });
   }
 
-  // hevc needs fewer bits than h264 for the same picture. Other codecs get no colour.
+  // hevc needs fewer bits than h264 for the same picture. Every other codec is yellow.
   const CODEC_CLASS = { hevc: 'ok', h264: 'high' };
-  const codecCell = (f) => (CODEC_CLASS[f.video_codec] ? el('span', { className: `dm-band dm-fp dm-band-${CODEC_CLASS[f.video_codec]}`, textContent: f.video_codec }) : f.video_codec || '');
+  const codecCell = (f) => (f.video_codec ? el('span', { className: `dm-band dm-fp dm-band-${CODEC_CLASS[f.video_codec] || 'low'}`, textContent: f.video_codec }) : '');
 
   // The phash and the oshash of a file. The colours are those of the bitrate bands.
   const SIM_CLASS = { same: 'ok', close: 'high', similar: 'low', differs: 'very-low' };
