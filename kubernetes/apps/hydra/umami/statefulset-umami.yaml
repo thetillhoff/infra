@@ -61,3 +61,10 @@ spec:
             secretKeyRef:
               name: umami
               key: DATABASE_URL
+        # Equals the old fallback, so sessions stay valid.
+        # On a fresh deployment, use a random value in its own Secret key instead.
+        - name: APP_SECRET
+          valueFrom:
+            secretKeyRef:
+              name: umami
+              key: DATABASE_URL
