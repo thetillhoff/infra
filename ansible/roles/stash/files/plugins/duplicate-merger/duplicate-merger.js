@@ -31,6 +31,7 @@
     .dm-page .btn-success { background-color: #0a6b43; border-color: #0a6b43; }
     .dm-files a { text-decoration: underline; }
     .dm-files td, .dm-files th { text-align: left; vertical-align: top; }
+    .dm-files tr.dm-gone { opacity: .5; }
     .dm-files .scene-path { word-break: break-all; }
     .dm-sprite { width: 100px; }
     .dm-compare { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 30rem), 1fr)); gap: 1rem; align-items: start; margin-bottom: 1rem; }
@@ -400,7 +401,7 @@
         oshashCell(file, files),
         keep,
       ];
-      return el('tr', {}, cells.map((c) => el('td', {}, c)));
+      return el('tr', { className: file.missing ? 'dm-gone' : '' }, cells.map((c) => el('td', {}, c)));
     });
 
     split.disabled = !splitScene();

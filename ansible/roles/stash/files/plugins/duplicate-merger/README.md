@@ -79,7 +79,7 @@ The new scene has no metadata. Tags, performers and the rating stay on the old s
 
 Stash can list a file that is no longer on the disk, for example after `video shrink` replaced it. Stash does not say so. For each file on the page, `check_files.py` looks at the disk, also for a file that is not the primary one.
 
-- The row shows "file missing". Its "Keep this" button is disabled, and the ranking never suggests it. The first rule of the ranking is "exists on disk".
+- The row is dimmed and shows "file missing". Its "Keep this" button is disabled, and the ranking never suggests it. The first rule of the ranking is "exists on disk".
 - A group where every file is gone has no suggestion.
 - The merge still copies the metadata of a scene with a missing file, and the delete step removes the record of the missing file. Run the Clean task of Stash only after the duplicates are resolved, because Clean removes the scenes whose files are all gone, with their metadata.
 - Only a file that is not there counts. Every other error leaves the file without a mark.
