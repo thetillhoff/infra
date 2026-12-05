@@ -108,7 +108,7 @@ def vtt(name, width, height, step, count):
 # ---- ffmpeg ---------------------------------------------------------------------------------
 def run(args, timeout=TIMEOUT, log_output=False):
     try:
-        done = subprocess.run(args, capture_output=True, text=True, timeout=timeout, preexec_fn=die_with_parent)
+        done = subprocess.run(args, capture_output=True, text=True, errors="replace", timeout=timeout, preexec_fn=die_with_parent)
     except subprocess.TimeoutExpired as e:
         raise TimedOut(f"{args[0]} passed the time limit of {timeout} seconds") from e
     if done.returncode:

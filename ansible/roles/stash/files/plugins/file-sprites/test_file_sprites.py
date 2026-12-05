@@ -271,6 +271,10 @@ class TagTest(unittest.TestCase):
 
 
 class ProcessTest(unittest.TestCase):
+    def test_a_log_that_is_not_utf8_does_not_stop_the_run(self):
+        out = run(["sh", "-c", r"printf 'title: \302 caf\351\n' >&2"], log_output=True)
+        self.assertIn("title:", out)
+
     def test_a_command_over_the_time_limit_fails(self):
         with self.assertRaisesRegex(Exception, "time limit"):
             run(["sleep", "5"], timeout=0.2)
