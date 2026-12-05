@@ -25,13 +25,13 @@ spec:
           type: RuntimeDefault
       containers:
       - name: umami
-        image: umamisoftware/umami:3.4.1
+        image: umamisoftware/umami:3.5.1
         resources:
           requests:
             memory: 128Mi
           limits:
             memory: 512Mi
-        # Prisma fetches its schema engine into node_modules at start, so the root filesystem stays writable.
+        # A read-only root filesystem is not tested with v3 yet (TODO.md).
         securityContext:
           allowPrivilegeEscalation: false
           capabilities:

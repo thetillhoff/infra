@@ -121,11 +121,6 @@
       "minimumReleaseAge": "1 day"
     },
     {
-      "description": "umami 2.x tags carry a database prefix.",
-      "matchPackageNames": ["umamisoftware/umami"],
-      "versioning": "regex:^postgresql-v(?<major>\\d+)\\.(?<minor>\\d+)\\.(?<patch>\\d+)$"
-    },
-    {
       "description": "The kubectl image of the home index is bumped by hand.",
       "matchPackageNames": ["alpine/k8s"],
       "enabled": false
