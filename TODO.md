@@ -38,3 +38,4 @@
 - Stash plugin `file-sprites`: catch `FileExistsError` in `restore` (a Generate run that writes the same sprite at that moment).
 - Update the dependencies in `pulumi/package-lock.json`: Dependabot reports `cross-spawn` (critical, fixed in 7.1.0), `glob` and `minimatch` (medium). Run `task preview` after the update.
 - Stash plugin `file-sprites`: measure the keyframe pass on blackhole, large files first (it reads the whole file; the CPU there is weak). If the exact way is faster for them, add a rule for it. Version 0.2.0 needs the roll-out of `ansible/roles/stash/files/plugins/README.md`.
+- Stash `external-sprites`: after the test runs, let `make sprites` also upload, and remove `sprites-upload`.

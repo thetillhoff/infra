@@ -13,8 +13,7 @@ export STASH_URL=${STASH_URL:-https://blackhole.deer-alphard.ts.net}
 mkdir -p "$work/vtt"
 case ${1:-} in
 generate)
-    key_file=$HOME/.config/stash-api-key
-    STASH_API_KEY=${STASH_API_KEY:-$(cat "$key_file")}
+    STASH_API_KEY=${STASH_API_KEY:-$(sops decrypt "$here/api-key.secret.txt")}
     export STASH_API_KEY
     ls "$videos" >/dev/null # starts the automount
     $ssh_cmd "$host" "ls $remote" >"$work/existing.txt"
