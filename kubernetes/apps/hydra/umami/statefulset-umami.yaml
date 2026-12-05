@@ -25,7 +25,7 @@ spec:
           type: RuntimeDefault
       containers:
       - name: umami
-        image: ghcr.io/umami-software/umami:postgresql-v2.20.2 # {"$imagepolicy": "umami:umami"}
+        image: umamisoftware/umami:postgresql-v2.20.2
         resources:
           requests:
             memory: 128Mi

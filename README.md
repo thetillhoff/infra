@@ -51,6 +51,11 @@ Network policies are managed via `CiliumClusterwideNetworkPolicy` under `kuberne
 Renovate keeps dependencies up to date for everything FluxCD's image automation doesn't already cover.
 Configured in `renovate.json`.
 
+FluxCD image automation covers only the own images (`ghcr.io/thetillhoff/*`), which deploy at once.
+Renovate updates the third-party images 24 hours after their release: Flux has no such delay.
+It needs release dates, so these images come from Docker Hub.
+A new one needs its manifest in `kubernetes.managerFilePatterns` of `renovate.json`.
+
 ### Secrets (SOPS + AGE)
 
 Secrets are always stored in files. These files are encrypted with SOPS using AGE keys.

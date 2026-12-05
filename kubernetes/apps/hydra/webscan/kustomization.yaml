@@ -17,6 +17,4 @@ resources:
 
 - imageRepository-webscan.yaml
 - imagePolicy-webscan.yaml
-- imageRepository-redis.yaml
-- imagePolicy-redis.yaml
 - imageUpdateAutomation.yaml

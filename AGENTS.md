@@ -117,7 +117,7 @@ kubernetes/
 
 Notes about one app or one component are in a `README.md` next to it (list: `find kubernetes pulumi -name README.md`).
 
-Each app dir typically contains: namespace, a `default` ServiceAccount without API token (`serviceAccount-default.yaml`), deployment/statefulset, service, HTTPRoutes (http+https), imagePolicy + imageRepository + imageUpdateAutomation (for FluxCD image automation), and optionally `*.secret.yaml` (SOPS-encrypted).
+Each app dir typically contains: namespace, a `default` ServiceAccount without API token (`serviceAccount-default.yaml`), deployment/statefulset, service, HTTPRoutes (http+https), imagePolicy + imageRepository + imageUpdateAutomation (own images only; third-party images: "Renovate" in `README.md`), and optionally `*.secret.yaml` (SOPS-encrypted).
 
 ### Networking / Ingress
 

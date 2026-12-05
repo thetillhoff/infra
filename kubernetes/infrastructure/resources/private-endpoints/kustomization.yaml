@@ -4,11 +4,6 @@ resources:
 - namespace.yaml
 - serviceAccount-default.yaml
 
-# Shared caddy image automation (all proxies run the same image)
-- imageRepository-caddy.yaml
-- imagePolicy-caddy.yaml
-- imageUpdateAutomation.yaml
-
 # home.internal.thetillhoff.de — index of all the endpoints below (generated from
 # their external-dns hostname annotations) plus the external hostnames this cluster
 # serves (generated from the public Gateway's listeners)

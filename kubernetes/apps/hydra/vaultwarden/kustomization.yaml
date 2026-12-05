@@ -11,7 +11,3 @@ resources:
 - service.yaml
 - httpRoute-http.yaml
 - httpRoute-https.yaml
-
-- imageRepository.yaml
-- imagePolicy.yaml
-- imageUpdateAutomation.yaml

@@ -12,10 +12,6 @@ resources:
 - httpRoute-http.yaml
 - httpRoute-https.yaml
 
-- imageRepository.yaml
-- imagePolicy.yaml
-- imageUpdateAutomation.yaml
-
 configMapGenerator:
 - name: caddyfile
   namespace: link-shortener
