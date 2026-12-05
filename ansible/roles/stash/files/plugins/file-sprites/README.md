@@ -22,6 +22,8 @@ Decided: keyframes, because one `ffmpeg` start for each frame was the largest co
 
 A file that is missing, not readable or broken is skipped with a warning, and the task continues. Broken means: `ffmpeg` finds invalid data, there is no video stream, or it gets no frame (a truncated file). **Any other error stops the task**, for example a full disk or the time limit. Stash shows a plugin task as finished also when it failed, so the reason is in Settings, Logs ("stopped at ..."), and the page shows it as a popup.
 
+Each scene with a broken video gets the tag `broken-file`. A missing or unreadable file gets none. Remove the tag by hand after you replace the file. Sprites that Stash makes itself (scan, a call by API) set no tag.
+
 One `ffmpeg` call has 10 minutes. A cancel in Stash kills the task and its `ffmpeg` processes. The next run removes the frame folders `<generated>/file-sprites-tmp-*` that a cancel leaves.
 
 ## Operations (`runPluginOperation`)

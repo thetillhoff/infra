@@ -7,7 +7,7 @@ import time
 import unittest
 from unittest import mock
 
-from file_sprites import SkipFile, TimedOut, check_readable, generate_all, keep, keyframe_screenshots, nearest_keyframes, probe, purge, remove_leftovers, restore, run, screenshot, select_files, sprite_count, vtt
+from file_sprites import SkipFile, TimedOut, broken as broken_video, check_readable, generate_all, keep, keyframe_screenshots, nearest_keyframes, probe, purge, recording, remove_leftovers, restore, run, screenshot, select_files, sprite_count, tag_broken, vtt
 
 DEFAULT = {"useCustomSpriteInterval": False, "spriteInterval": 30, "minimumSprites": 10, "maximumSprites": 500}
 
@@ -229,6 +229,45 @@ class KeyframeTest(unittest.TestCase):
         args = run_.call_args.args[0]
         self.assertEqual(args[args.index("-frames:v") + 1], "328")
         self.assertIn("gte(t-prev_selected_t,2.5)", args[args.index("-vf") + 1])  # a quarter of a tile
+
+
+class TagTest(unittest.TestCase):
+    FILES = [{"oshash": "h1", "scenes": ["1"]}, {"oshash": "h2", "scenes": ["2", "3"]}]
+
+    def gql(self, tags):
+        self.calls = []
+
+        def gql(query, variables=None):
+            self.calls.append((query.split("(")[0].split()[0], variables))
+            return {"findTags": {"tags": tags}, "tagCreate": {"id": "9"}, "bulkSceneUpdate": []}
+
+        return gql
+
+    def test_the_scenes_of_broken_files_get_the_tag(self):
+        tag_broken(self.gql([{"id": "7"}]), self.FILES, {"h2"})
+        self.assertEqual([c[0] for c in self.calls], ["query", "mutation"])
+        self.assertEqual(self.calls[1][1], {"ids": ["2", "3"], "tag": "7"})
+
+    def test_a_missing_tag_is_made_first(self):
+        tag_broken(self.gql([]), self.FILES, {"h1"})
+        self.assertEqual(self.calls[2][1], {"ids": ["1"], "tag": "9"})
+
+    def test_no_broken_file_means_no_call(self):
+        tag_broken(self.gql([]), self.FILES, set())
+        self.assertEqual(self.calls, [])
+
+    def test_only_a_broken_video_is_recorded_not_a_missing_file(self):
+        broken = set()
+        for oshash, error in (("h1", broken_video("ffmpeg wrote no frame")), ("h2", SkipFile("No such file or directory"))):
+            with mock.patch("file_sprites.make_sprite", side_effect=error):
+                with self.assertRaises(SkipFile):
+                    recording(broken)({"oshash": oshash}, {}, "/tmp")
+        self.assertEqual(broken, {"h1"})
+
+
+    def test_a_file_knows_every_scene_that_holds_it(self):
+        scenes = [scene("1", file("10", "/a", "h1")), scene("2", file("20", "/b", "h1"))]
+        self.assertEqual(select_files(scenes)[0]["scenes"], ["1", "2"])
 
 
 class ProcessTest(unittest.TestCase):

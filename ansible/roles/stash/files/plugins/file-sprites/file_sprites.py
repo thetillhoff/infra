@@ -24,6 +24,7 @@ DEFAULT_SIZE = 160
 KEEP_DIR = "file-sprites-keep"
 KEEP_SECONDS = 600  # a younger subfolder can belong to a merge that still runs
 TMP_PREFIX = "file-sprites-tmp-"
+TAG = "broken-file"
 TIMEOUT = 600  # seconds for one ffmpeg call
 KEYFRAME_CODECS = {"h264", "hevc", "mpeg4"}  # a decoder that ignores skip_frame writes every frame to disk
 LIBC = ctypes.CDLL(None)
@@ -35,7 +36,11 @@ class SkipFile(Exception):
 
 
 def broken(why):
-    return SkipFile(f"broken video: {why}")
+    return BrokenVideo(f"broken video: {why}")
+
+
+class BrokenVideo(SkipFile):
+    """The content is damaged, unlike a file that is only missing or not readable."""
 
 
 class TimedOut(Exception):
@@ -253,14 +258,18 @@ def select_files(scenes, file_ids=None, paths=None):
 
     if paths is not None:  # as Stash: a path selects the whole scene
         scenes = [s for s in scenes if any(under(f) for f in s["files"])]
-    for file in (f for s in scenes for f in s["files"]):
+    holders = {}
+    for s in scenes:
+        for f in s["files"]:
+            holders.setdefault(f["id"], []).append(s["id"])
+    for file in {f["id"]: f for s in scenes for f in s["files"]}.values():
         if file_ids is not None and file["id"] not in wanted:
             continue
         oshash = oshash_of(file)
         if not oshash:
             log("w", f"skipped, no oshash: {file['path']}")
             continue
-        found.setdefault(oshash, dict(file, oshash=oshash))
+        found.setdefault(oshash, dict(file, oshash=oshash, scenes=[]))["scenes"] += holders[file["id"]]
     return list(found.values())
 
 
@@ -320,6 +329,31 @@ def remove_leftovers(generated):
     for name in os.listdir(generated):
         if name.startswith(TMP_PREFIX):
             shutil.rmtree(os.path.join(generated, name))
+
+
+# ---- tag the broken videos -------------------------------------------------------------------
+def recording(broken_hashes):
+    """make_sprite, which also notes the oshash of each broken video."""
+    def make(file, settings, out_dir):
+        try:
+            return make_sprite(file, settings, out_dir)
+        except BrokenVideo:
+            broken_hashes.add(file["oshash"])
+            raise
+
+    return make
+
+
+def tag_broken(gql, files, broken_hashes):
+    ids = sorted({i for f in files if f["oshash"] in broken_hashes for i in f["scenes"]})
+    if not ids:
+        return
+    found = gql("query ($name: String!) { findTags(tag_filter: {name: {value: $name, modifier: EQUALS}}) { tags { id } } }",
+                {"name": TAG})["findTags"]["tags"]
+    tag = found[0]["id"] if found else gql("mutation ($name: String!) { tagCreate(input: {name: $name}) { id } }", {"name": TAG})["tagCreate"]["id"]
+    gql("mutation ($ids: [ID!], $tag: ID!) { bulkSceneUpdate(input: {ids: $ids, tag_ids: {ids: [$tag], mode: ADD}}) { id } }",
+        {"ids": ids, "tag": tag})
+    log("i", f"{len(ids)} scenes got the tag {TAG}")
 
 
 # ---- keep the sprites over a merge ----------------------------------------------------------
@@ -416,7 +450,11 @@ def handle(data):
         return {"removed": len(purge(generated, time.time(), bool(args.get("dryRun"))))}
     if mode == "generate":
         remove_leftovers(generated)
-        made, skipped = generate_all(files_for(gql, args), settings, generated, bool(args.get("overwrite")))
+        files, damaged = files_for(gql, args), set()
+        try:
+            made, skipped = generate_all(files, settings, generated, bool(args.get("overwrite")), recording(damaged))
+        finally:
+            tag_broken(gql, files, damaged)
         log("i", f"{made} sprites made, {skipped} files skipped")
         return f"{made} sprites made, {skipped} files skipped"
     raise RuntimeError(f"unknown mode: {mode}")

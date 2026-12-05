@@ -9,6 +9,8 @@ It needs Docker, the video share of `blackhole` mounted, SSH access to `blackhol
 1. Run `make sprites` for all files. A stopped run continues at the next start.
 1. Run `make sprites-upload`. It never replaces a file on the server, then removes the local sprites.
 
+Broken videos get a tag, as with the plugin (`../plugins/file-sprites/README.md`).
+
 `WORKERS` sets the number of files in parallel (default 4). `VIDEOS` is the local path of the folder that Stash sees as `/data`.
 
 Tests: `docker run --rm -v "$PWD/..:/work:z" -w /work/external-sprites python:3-slim python3 -m unittest`.

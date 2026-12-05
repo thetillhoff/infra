@@ -50,8 +50,8 @@ def todo(files, remote, videos):
 
 
 def client(url, key):
-    def gql(query):
-        body = json.dumps({"query": query}).encode()
+    def gql(query, variables=None):
+        body = json.dumps({"query": query, "variables": variables or {}}).encode()
         request = urllib.request.Request(f"{url}/graphql", body, {"Content-Type": "application/json", "ApiKey": key})
         answer = json.load(urllib.request.urlopen(request, timeout=300))
         if answer.get("errors"):
@@ -74,7 +74,11 @@ def main(gql, existing, videos, out, workers, limit):
     os.makedirs(out, exist_ok=True)
     fs.remove_leftovers(out)
     fs.run = with_gpu(fs.run)
-    made, skipped = fs.generate_all(files[:limit or None], dict(settings, parallelTasks=workers), out, False)
+    broken = set()
+    try:
+        made, skipped = fs.generate_all(files[:limit or None], dict(settings, parallelTasks=workers), out, False, fs.recording(broken))
+    finally:
+        fs.tag_broken(gql, files, broken)
     print(f"{made} sprites made, {skipped} files skipped", flush=True)
 
 

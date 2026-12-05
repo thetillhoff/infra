@@ -9,7 +9,7 @@ interface: raw
 
 tasks:
   - name: Generate file sprites
-    description: Makes the missing sprites of all files.
+    description: Makes the missing sprites of all files. Tags the scenes of broken videos.
     defaultArgs:
       mode: generate
 

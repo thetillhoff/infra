@@ -15,6 +15,9 @@ case ${1:-} in
 generate)
     STASH_API_KEY=${STASH_API_KEY:-$(sops decrypt "$here/api-key.secret.txt")}
     export STASH_API_KEY
+    # A second run removes the frame folders of the first one.
+    exec 9>"$work/lock"
+    flock -n 9 || { echo "another run uses $work" >&2; exit 1; }
     ls "$videos" >/dev/null # starts the automount
     $ssh_cmd "$host" "ls $remote" >"$work/existing.txt"
     docker build -q -t stash-external-sprites "$here" >/dev/null
