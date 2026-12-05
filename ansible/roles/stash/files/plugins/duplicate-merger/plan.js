@@ -277,7 +277,22 @@
     return id;
   }
 
-  const api = { Q, buildPlan, runPlan, runCleanup, runSplit, moveInput, targetTaken };
+  const CHECK = 'mutation ($args: Map) { runPluginOperation(plugin_id: "duplicate-merger", args: $args) }';
+
+  // Marks the files that are not on the disk. True when a new answer marked one, so the page draws again.
+  async function markMissing(files, checked, gql) {
+    const ids = [...new Set(files.map((f) => f.id))].filter((id) => !checked.has(id));
+    let found = false;
+    if (ids.length) {
+      const missing = (await gql(CHECK, { args: { fileIds: ids } })).runPluginOperation.missing;
+      for (const id of ids) checked.set(id, missing.includes(id));
+      found = missing.length > 0;
+    }
+    for (const f of files) if (checked.get(f.id)) f.missing = true;
+    return found;
+  }
+
+  const api = { Q, buildPlan, runPlan, runCleanup, runSplit, moveInput, targetTaken, markMissing };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.DupPlan = api;
 })(typeof window !== 'undefined' ? window : globalThis);

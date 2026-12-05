@@ -5,7 +5,7 @@
 
   const { pickKeeper, findConflicts, resolutionBand, bitrateBand, bandWithoutCodec, bitrateRatio, phashDistance, distanceBand, fingerprint, totalSize } = window.DupRank;
   const { buildBlocks, verdict, pageParams, clampPage } = window.DupGroups;
-  const { Q, buildPlan, runPlan, runCleanup, runSplit, moveInput, targetTaken } = window.DupPlan;
+  const { Q, buildPlan, runPlan, runCleanup, runSplit, moveInput, targetTaken, markMissing } = window.DupPlan;
   const PAGE_PATH = '/duplicates';
   const el = (tag, props = {}, ...kids) => {
     const n = Object.assign(document.createElement(tag), props);
@@ -101,10 +101,7 @@
   }
 
   // ---- files that are gone from the disk -------------------------------------------------------
-  // Stash does not say whether a file exists. A scene streams its primary file, and the stream answers
-  // 404 when that file is gone. Other files of a scene cannot be probed, so they count as present.
-  const probed = new Map(); // scene id -> 'ok' | 'missing' | 'unknown'
-  const PROBES = 6;
+  // The delete step asks for the stream of the primary file again, right before it deletes.
   async function streamStatus(scene) {
     try {
       const res = await fetch(scene.paths.stream, { headers: { Range: 'bytes=0-0' } });
@@ -112,20 +109,8 @@
       return res.status === 404 ? 'missing' : res.ok ? 'ok' : 'unknown'; // an error is not proof that the file is gone
     } catch { return 'unknown'; }
   }
-  async function probeScene(scene) {
-    if (probed.has(scene.id)) return probed.get(scene.id);
-    const status = await streamStatus(scene);
-    probed.set(scene.id, status);
-    if (status === 'missing' && scene.files[0]) scene.files[0].missing = true;
-    return status;
-  }
-  async function probeMany(scenes, onMissing = () => {}) {
-    const queue = scenes.filter((s) => s.paths?.stream && s.files.length);
-    await Promise.all(Array.from({ length: Math.min(PROBES, queue.length) }, async () => {
-      for (let scene; (scene = queue.shift());) if ((await probeScene(scene)) === 'missing') onMissing(scene);
-    }));
-  }
-  const missingPill = (name) => el('span', { className: 'dm-band dm-band-very-low', textContent: name ? `file missing: ${name}` : 'file missing', title: 'The stream of this file answers 404: Stash lists it, but it is not on the disk. It cannot be kept.' });
+  const checked = new Map(); // file id -> not on the disk
+  const missingPill = (name) => el('span', { className: 'dm-band dm-band-very-low', textContent: name ? `file missing: ${name}` : 'file missing', title: 'Stash lists this file, but it is not on the disk. It cannot be kept.' });
 
   const describe = (c) => {
     const f = c.file;
@@ -470,15 +455,16 @@
       list.replaceChildren(...shown.map((b) => blockNode(b, actions)));
       const turn = (step, text) => el('button', { type: 'button', className: 'btn btn-secondary btn-sm', textContent: text, disabled: params.page + step < 1 || params.page + step > pages, onclick: () => { params.page += step; saveUrl(); draw(); window.scrollTo(0, 0); } });
       pager.replaceChildren(...(pages > 1 ? [turn(-1, 'Previous page'), el('span', { textContent: `Page ${params.page} of ${pages}` }), turn(1, 'Next page')] : []));
-      // A file that is gone gets its mark when the probe of its stream answers.
-      // Only scenes that are not probed yet: a cached answer would start a redraw again and again.
-      probeMany(shown.flatMap((b) => b.scenes).filter((s) => !probed.has(s.id)), () => { if (alive) draw(); });
+      // A file that is gone gets its mark when the check of the disk answers.
+      markMissing(shown.flatMap((b) => b.files.map((c) => c.file)), checked, gql)
+        .then((found) => { if (found && alive) draw(); })
+        .catch((e) => { note.textContent = `Failed to check which files exist: ${e.message}`; });
     }
 
     async function load() {
       const mine = ++seq; // an answer for an older setting is ignored
       status.textContent = 'Searching for duplicates...';
-      probed.clear(); // the new scene objects carry no "missing" mark yet
+      checked.clear(); // a file can be gone or back since the last search
       actions.selected.clear();
       list.replaceChildren();
       pager.replaceChildren();

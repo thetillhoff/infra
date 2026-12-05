@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert');
-const { Q, buildPlan, runPlan } = require('./plan.js');
+const { Q, buildPlan, runPlan, markMissing } = require('./plan.js');
 const { pickKeeper, findConflicts } = require('./rank.js');
 
 const ok = async () => 'ok';
@@ -383,4 +383,18 @@ test('a failure before the merge leaves the run repeatable', async () => {
   const { scenes, r, conflicts } = setup();
   const { gql } = fakeGql({ dropTag: true });
   await assert.rejects(runPlan(buildPlan(scenes, r.keeper, r.losers, conflicts), gql, () => {}, false, ok), (e) => !e.merged);
+});
+
+// ---- files that are gone from the disk ----
+test('missing files: every file is asked once and marked, also one that is not primary', async () => {
+  const files = [{ id: '1' }, { id: '2' }], again = [{ id: '2' }];
+  const calls = [];
+  const gql = async (q, v) => { calls.push(v.args.fileIds); return { runPluginOperation: { missing: ['2'] } }; };
+  const checked = new Map();
+  assert.equal(await markMissing(files, checked, gql), true);
+  assert.equal(files[0].missing, undefined);
+  assert.equal(files[1].missing, true);
+  assert.equal(await markMissing(again, checked, gql), false); // known: no second call, no redraw
+  assert.equal(again[0].missing, true);
+  assert.deepEqual(calls, [['1', '2']]);
 });

@@ -77,13 +77,15 @@ The new scene has no metadata. Tags, performers and the rating stay on the old s
 
 ## Files missing on disk
 
-Stash can list a file that is no longer on the disk, for example after `video shrink` replaced it. Stash does not say so. The plugin asks for the first byte of the stream of each scene on the page. The stream of a scene is its primary file. An answer 404 means that the file is gone.
+Stash can list a file that is no longer on the disk, for example after `video shrink` replaced it. Stash does not say so. For each file on the page, `check_files.py` looks at the disk, also for a file that is not the primary one.
 
 - The row shows "file missing". Its "Keep this" button is disabled, and the ranking never suggests it. The first rule of the ranking is "exists on disk".
 - A group where every file is gone has no suggestion.
 - The merge still copies the metadata of a scene with a missing file, and the delete step removes the record of the missing file. Run the Clean task of Stash only after the duplicates are resolved, because Clean removes the scenes whose files are all gone, with their metadata.
-- Only the primary file of a scene can be checked. A missing file that is not primary shows no mark. A network or server error counts as "unknown", not as missing.
+- Only a file that is not there counts. Every other error leaves the file without a mark.
 - Before it deletes any file, the merge and the cleanup make the file to keep the primary file and ask for its first byte. Only a good answer lets the delete run. A 404 or an error stops the run with the message "Nothing was deleted", so a missing keeper cannot cost the last copy.
+
+Tests of the check: `docker run --rm -v "$PWD/..:/work:z" -w /work/duplicate-merger python:3-slim python3 -m unittest`.
 
 ## Missing phashes
 
