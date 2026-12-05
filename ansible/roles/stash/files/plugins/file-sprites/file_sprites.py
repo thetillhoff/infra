@@ -1,10 +1,12 @@
 #!/usr/bin/env python3
 # Sprites for every video file, in the folder and the format of Stash 0.32, so that the player and
 # "Clean Generated" of Stash treat them as their own.
+import bisect
 import ctypes
 import json
 import math
 import os
+import re
 import shutil
 import signal
 import ssl
@@ -22,7 +24,8 @@ DEFAULT_SIZE = 160
 KEEP_DIR = "file-sprites-keep"
 KEEP_SECONDS = 600  # a younger subfolder can belong to a merge that still runs
 TMP_PREFIX = "file-sprites-tmp-"
-TIMEOUT = 600  # seconds for one ffmpeg call, which reads one frame
+TIMEOUT = 600  # seconds for one ffmpeg call
+KEYFRAME_CODECS = {"h264", "hevc", "mpeg4"}  # a decoder that ignores skip_frame writes every frame to disk
 LIBC = ctypes.CDLL(None)
 BROKEN = "Invalid data found when processing input"  # ffmpeg and ffprobe say this about a damaged file
 
@@ -98,7 +101,7 @@ def vtt(name, width, height, step, count):
 
 
 # ---- ffmpeg ---------------------------------------------------------------------------------
-def run(args, timeout=TIMEOUT):
+def run(args, timeout=TIMEOUT, log_output=False):
     try:
         done = subprocess.run(args, capture_output=True, text=True, timeout=timeout, preexec_fn=die_with_parent)
     except subprocess.TimeoutExpired as e:
@@ -107,7 +110,7 @@ def run(args, timeout=TIMEOUT):
         if BROKEN in done.stderr:
             raise broken(done.stderr.strip()[-400:])
         raise RuntimeError(f"{args[0]} failed: {done.stderr.strip()[-400:]}")
-    return done.stdout
+    return done.stderr if log_output else done.stdout
 
 
 def probe(path, count_frames=False):
@@ -146,6 +149,46 @@ def screenshot(source, out, scale, seconds=None, frame=None):
         raise broken("ffmpeg wrote no frame")
 
 
+def nearest_keyframes(times, duration, count):
+    """The index of the keyframe for each tile, or None if one is more than half a tile away."""
+    step, picks = duration / count, []
+    for i in range(count):
+        wanted = i * step
+        at = bisect.bisect_left(times, wanted)
+        near = min(range(max(0, at - 1), min(len(times), at + 1)), key=lambda k: abs(times[k] - wanted), default=None)
+        if near is None or abs(times[near] - wanted) > step / 2:
+            return None
+        picks.append(near)
+    return picks
+
+
+def keyframe_screenshots(path, codec, scale, out_dir, duration, count):
+    """Writes all frames with one ffmpeg call that decodes keyframes only. False: take each frame by itself."""
+    if codec not in KEYFRAME_CODECS:
+        return False
+
+    def keyframes():
+        return sorted(n for n in os.listdir(out_dir) if n.startswith("k"))
+
+    picks = None
+    try:
+        text = run(["ffmpeg", "-hide_banner", "-nostats", "-y", "-skip_frame", "nokey", "-i", path, "-an", "-sn",
+                    "-vf", f"{scale},showinfo", "-fps_mode", "passthrough", "-c:v", "bmp", "-f", "image2",
+                    "-start_number", "0", os.path.join(out_dir, "k%05d.bmp")], log_output=True)
+        times = [float(t) for t in re.findall(r"showinfo.*pts_time:\s*([-0-9.]+)", text)]
+        if len(times) == len(keyframes()):
+            picks = nearest_keyframes(times, duration, count)
+    except (RuntimeError, SkipFile, TimedOut) as e:  # the exact way reports a real problem of the file
+        log("d", f"keyframe pass failed for {path}: {' '.join(str(e).split())}")
+    if picks:
+        names = keyframes()
+        for i, k in enumerate(picks):
+            os.link(os.path.join(out_dir, names[k]), os.path.join(out_dir, f"{i:05d}.bmp"))
+    for name in keyframes():
+        os.remove(os.path.join(out_dir, name))
+    return bool(picks)
+
+
 def make_sprite(file, settings, out_dir):
     """Writes the sprite and the VTT of one file into out_dir and returns both paths."""
     path, oshash = file["path"], file["oshash"]
@@ -175,12 +218,13 @@ def render(file, settings, out_dir):
         raise broken("the number of frames or the frame rate is 0")
     portrait = int(stream.get("height", 0)) > int(stream.get("width", 0))
     scale = f"scale=-2:{size}" if portrait and not short else f"scale={size}:-2"
-    for i in range(count):
-        out = os.path.join(out_dir, f"{i:05d}.bmp")
-        if short:
-            screenshot(path, out, scale, frame=int(i * (frames - 1) / count + 0.5))
-        else:
-            screenshot(path, out, scale, seconds=i * (duration / count))
+    if short or not keyframe_screenshots(path, stream.get("codec_name"), scale, out_dir, duration, count):
+        for i in range(count):
+            out = os.path.join(out_dir, f"{i:05d}.bmp")
+            if short:
+                screenshot(path, out, scale, frame=int(i * (frames - 1) / count + 0.5))
+            else:
+                screenshot(path, out, scale, seconds=i * (duration / count))
     grid = math.ceil(math.sqrt(count))
     sheet = os.path.join(out_dir, f"{oshash}_sprite.jpg")
     run(["ffmpeg", "-v", "error", "-y", "-start_number", "0", "-i", os.path.join(out_dir, "%05d.bmp"),

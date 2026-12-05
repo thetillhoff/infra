@@ -7,7 +7,7 @@ import time
 import unittest
 from unittest import mock
 
-from file_sprites import SkipFile, check_readable, generate_all, keep, probe, purge, remove_leftovers, restore, run, screenshot, select_files, sprite_count, vtt
+from file_sprites import SkipFile, TimedOut, check_readable, generate_all, keep, keyframe_screenshots, nearest_keyframes, probe, purge, remove_leftovers, restore, run, screenshot, select_files, sprite_count, vtt
 
 DEFAULT = {"useCustomSpriteInterval": False, "spriteInterval": 30, "minimumSprites": 10, "maximumSprites": 500}
 
@@ -182,6 +182,45 @@ def wait_for(condition):
             return True
         time.sleep(0.05)
     return False
+
+
+class KeyframeTest(unittest.TestCase):
+    def test_each_tile_gets_the_nearest_keyframe(self):
+        # 4 tiles of 10 s: wanted at 0, 10, 20, 30
+        self.assertEqual(nearest_keyframes([0.0, 4.0, 9.0, 21.0, 33.0], 40.0, 4), [0, 2, 3, 4])
+
+    def test_no_pick_when_a_keyframe_is_more_than_half_a_tile_away(self):
+        self.assertIsNone(nearest_keyframes([0.0, 10.0, 30.0], 40.0, 4))
+        self.assertIsNone(nearest_keyframes([], 40.0, 4))
+
+    def test_a_codec_that_was_not_tested_takes_the_exact_way(self):
+        with mock.patch("file_sprites.run") as run_:
+            self.assertFalse(keyframe_screenshots("/a.wmv", "wmv3", "scale=160:-2", "/tmp", 40.0, 4))
+        run_.assert_not_called()
+
+    def test_a_failed_keyframe_pass_takes_the_exact_way_and_leaves_no_frame(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            def half(args, **kwargs):
+                with open(os.path.join(tmp, "k00000.bmp"), "w") as f:
+                    f.write("half")
+                raise TimedOut("time limit")
+
+            with mock.patch("file_sprites.run", side_effect=half):
+                self.assertFalse(keyframe_screenshots("/a.mp4", "h264", "scale=160:-2", tmp, 40.0, 4))
+            self.assertEqual(os.listdir(tmp), [])
+
+    def test_the_picked_keyframes_become_the_numbered_frames(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            def two(args, **kwargs):
+                for name in ("k00000.bmp", "k00001.bmp"):
+                    with open(os.path.join(tmp, name), "w") as f:
+                        f.write(name)
+                return "[showinfo] n:0 pts_time:0 pos:1\n[showinfo] n:1 pts_time:10.5 pos:2\n"
+
+            with mock.patch("file_sprites.run", side_effect=two):
+                self.assertTrue(keyframe_screenshots("/a.mp4", "h264", "scale=160:-2", tmp, 20.0, 2))
+            self.assertEqual(sorted(os.listdir(tmp)), ["00000.bmp", "00001.bmp"])
+            self.assertEqual(read(os.path.join(tmp, "00001.bmp")), b"k00001.bmp")
 
 
 class ProcessTest(unittest.TestCase):

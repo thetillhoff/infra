@@ -6,6 +6,18 @@ Stash makes a sprite for the primary file of a scene only. This plugin makes one
 
 It makes the missing sprites. Arguments: `sceneIds`, `paths` (without both: all scenes), `fileIds`, `overwrite`. It follows the sprite settings and the number of parallel tasks of Stash. It needs the file naming algorithm `OSHASH`.
 
+## Speed and timing
+
+One `ffmpeg` call reads the whole file and decodes its keyframes only. Each tile shows the keyframe nearest to its time, so it can differ from the frame that Stash takes. The VTT times are those of Stash.
+
+The task takes each frame by itself (exact, slower) in these cases:
+
+- A tile has no keyframe within half a tile interval.
+- The codec is not in `KEYFRAME_CODECS`.
+- The video is very short, or the keyframe call fails.
+
+Decided: keyframes, because one `ffmpeg` start for each frame was the largest cost. Reopen if large files on slow storage get slower than before.
+
 ## Errors
 
 A file that is missing, not readable or broken is skipped with a warning, and the task continues. Broken means: `ffmpeg` finds invalid data, there is no video stream, or it gets no frame (a truncated file). **Any other error stops the task**, for example a full disk or the time limit. Stash shows a plugin task as finished also when it failed, so the reason is in Settings, Logs ("stopped at ..."), and the page shows it as a popup.
