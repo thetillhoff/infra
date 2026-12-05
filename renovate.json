@@ -14,7 +14,7 @@
   },
   "flux": {
     "managerFilePatterns": [
-      "^/kubernetes/.*\\.yaml$"
+      "/^kubernetes/.*\\.yaml$/"
     ]
   },
   "kubernetes": {
@@ -162,10 +162,20 @@
       "automerge": false
     },
     {
-      "description": "Storage and certificates: read the release notes before an upgrade.",
+      "description": "Storage: read the release notes before every upgrade, because a downgrade is not possible.",
       "matchDepNames": [
-        "longhorn",
+        "longhorn"
+      ],
+      "automerge": false
+    },
+    {
+      "description": "Certificates: patches merge by themselves, read the release notes before a minor or major upgrade.",
+      "matchDepNames": [
         "cert-manager"
+      ],
+      "matchUpdateTypes": [
+        "major",
+        "minor"
       ],
       "automerge": false
     }
