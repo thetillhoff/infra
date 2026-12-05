@@ -5,7 +5,7 @@ ANSIBLE_PLAYBOOK_CMD = ansible-playbook $(PLAYBOOK) -i inventory.yaml
 # community.sops can decrypt host_vars. Set it before running the docker-* targets.
 DOCKER_RUN = docker run --rm -it -v $(HOME)/.ssh:/root/.ssh:ro -v $(CURDIR):/app -w /app -v $(SOPS_AGE_KEY_FILE):/age.key:ro -e SOPS_AGE_KEY_FILE=/age.key --privileged ansible
 
-.PHONY: help run check lint docker-build docker-run docker-check docker-lint
+.PHONY: help run check lint docker-build docker-run docker-check docker-lint sprites sprites-upload
 
 .DEFAULT_GOAL := help
 
@@ -44,3 +44,11 @@ docker-lint: ## Run syntax check and ansible-lint inside container
 
 docker-debug: ## Debug container
 	$(DOCKER_RUN) sh
+
+##@ Stash
+
+sprites: ## Make the missing Stash sprites on this machine (LIMIT=10 for a test)
+	roles/stash/files/external-sprites/run.sh generate
+
+sprites-upload: ## Copy the made sprites to blackhole
+	roles/stash/files/external-sprites/run.sh upload
