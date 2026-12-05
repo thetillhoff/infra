@@ -31,6 +31,7 @@
     .dm-page .btn-success { background-color: #0a6b43; border-color: #0a6b43; }
     .dm-files a { text-decoration: underline; }
     .dm-files td, .dm-files th { text-align: left; vertical-align: top; }
+    .dm-files td { vertical-align: middle; }
     .dm-files tr.dm-gone { opacity: .5; }
     .dm-files .scene-path { word-break: break-all; }
     .dm-sprite { width: 100px; }
@@ -92,7 +93,9 @@
     if (file === reference) return el('span', { className: 'dm-band dm-fp dm-band-ok', textContent: `${phash} (reference)`, title: 'The other files of this block are compared with this one' });
     if (distance === null) return el('span', { className: 'dm-fp', textContent: phash });
     const word = distanceBand(distance);
-    return el('span', { className: `dm-band dm-fp dm-band-${SIM_CLASS[word]}`, textContent: `${phash} (${distance})`, title: `${distance} of 64 bits differ from the reference file (${word})` });
+    const other = fingerprint(reference, 'phash');
+    const digits = [...phash].map((c, i) => (c === other[i] ? c : el('u', { textContent: c })));
+    return el('span', { className: `dm-band dm-fp dm-band-${SIM_CLASS[word]}`, title: `${distance} of 64 bits differ from the reference file (${word}). The underlined digits differ.` }, ...digits, ` (${distance})`);
   }
   function oshashCell(file, files) {
     const oshash = fingerprint(file, 'oshash');
