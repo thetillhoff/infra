@@ -33,8 +33,10 @@
     .dm-files td, .dm-files th { text-align: left; vertical-align: top; }
     .dm-files .scene-path { word-break: break-all; }
     .dm-sprite { width: 100px; }
-    .dm-compare img { display: block; width: 100%; }
-    .dm-compare figure { margin: 0 0 1rem; }
+    .dm-compare { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 30rem), 1fr)); gap: 1rem; align-items: start; margin-bottom: 1rem; }
+    .dm-compare img { display: block; max-width: 100%; max-height: 70vh; }
+    .dm-compare figure { margin: 0; max-width: 40rem; }
+    .dm-compare figcaption { overflow-wrap: anywhere; }
     .dm-pager { display: flex; gap: .75rem; align-items: center; }
     .dm-band { margin-left: .5rem; padding: 0 .4rem; border: 1px solid currentColor; border-radius: 3px; font-size: .8em; white-space: nowrap; }
     .dm-band-very-low { color: #f0ad4e; }
@@ -63,7 +65,7 @@
   function resolutionPill(f) {
     const band = resolutionBand(f);
     if (!band) return '';
-    return el('span', { className: `dm-band dm-band-${band}`, textContent: band, title: 'Resolution rating by the short side: low below 600, ok from 600 (720p), high from 1000 (1080p and more)' });
+    return el('span', { className: `dm-band dm-band-${band}`, textContent: band, title: 'Resolution rating by the short side: low below 720, ok from 720 to 1080, high above' });
   }
 
   // Rating of the bitrate against the lean limit of the resolution and the codec. The text is

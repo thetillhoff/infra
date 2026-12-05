@@ -20,7 +20,7 @@ Each condition applies to all files of the block, because Stash chains matches (
 
 ## Compare frames
 
-Each row shows the sprite of its file (plugin `file-sprites`, which this plugin requires). "Generate sprite" makes a missing one, and shows why when it cannot. "Compare frames" shows the sprites of a block one below the other. The frames of two files line up only when their lengths are equal.
+Each row shows the sprite of its file (plugin `file-sprites`, which this plugin requires). "Generate sprite" makes a missing one, and shows why when it cannot. "Compare frames" shows the sprites of a block side by side in a grid. The frames of two files line up only when their lengths are equal.
 
 A merge keeps the sprites, and a delete removes them (`file-sprites`).
 
@@ -42,7 +42,7 @@ Then it checks the target name of a move: when another file of Stash already has
 
 ## Resolution rating
 
-Next to the resolution, a label rates the short side: "low" below 600 pixels, "ok" from 600 (720p), "high" from 1000 (1080p and more). The limits are those of the ranking (`rank.js`).
+Next to the resolution, a label rates the short side: "low" below 720 pixels, "ok" from 720 to 1080, "high" above.
 
 ## Bit rate rating
 

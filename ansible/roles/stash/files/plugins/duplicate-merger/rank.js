@@ -35,7 +35,7 @@
   const OK_FROM = BANDS[1][1];
   const bitrateOf = (f) => (shortSide(f) ? Math.min(bitrateRatio(f), OK_FROM) : 0);
   const resClass = (s) => (s >= 1000 ? HD : s >= 600 ? SD : 0);
-  const resolutionBand = (f) => (shortSide(f) ? { [HD]: 'high', [SD]: 'ok', 0: 'low' }[resClass(shortSide(f))] : null);
+  const resolutionBand = (f) => (!shortSide(f) ? null : shortSide(f) < SD ? 'low' : shortSide(f) <= HD + 15 ? 'ok' : 'high');
 
   function candidates(scenes) {
     return scenes.flatMap((scene) => (scene.files || []).map((file) => ({ scene, file })));

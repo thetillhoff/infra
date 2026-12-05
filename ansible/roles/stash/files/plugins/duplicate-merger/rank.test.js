@@ -209,12 +209,14 @@ test('bandWithoutCodec names the band only when the codec alone keeps the file b
   assert.equal(bandWithoutCodec(f(500, 'h264')), null); // low even without the factor
 });
 
-test('resolution band: below 600 low, from 600 ok, from 1000 high, by the short side', () => {
+test('resolution band: below 720 low, 720 to 1080 ok, above high, by the short side', () => {
   const band = (width, height) => resolutionBand({ width, height });
   assert.equal(band(854, 480), 'low');
+  assert.equal(band(1278, 718), 'low');
   assert.equal(band(1280, 720), 'ok');
   assert.equal(band(720, 1280), 'ok'); // portrait
-  assert.equal(band(1920, 1080), 'high');
-  assert.equal(band(3840, 2160), 'high');
+  assert.equal(band(1920, 1080), 'ok');
+  assert.equal(band(1920, 1088), 'ok'); // the padded 1080p of some encoders
+  assert.equal(band(2560, 1440), 'high');
   assert.equal(band(0, 0), null);
 });
