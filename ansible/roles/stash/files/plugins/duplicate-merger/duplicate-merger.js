@@ -3,7 +3,7 @@
 (function () {
   'use strict';
 
-  const { pickKeeper, findConflicts, bitrateBand, bandWithoutCodec, bitrateRatio, phashDistance, distanceBand, fingerprint, totalSize } = window.DupRank;
+  const { pickKeeper, findConflicts, resolutionBand, bitrateBand, bandWithoutCodec, bitrateRatio, phashDistance, distanceBand, fingerprint, totalSize } = window.DupRank;
   const { buildBlocks, verdict, pageParams, clampPage } = window.DupGroups;
   const { Q, buildPlan, runPlan, runCleanup, runSplit, moveInput, targetTaken } = window.DupPlan;
   const PAGE_PATH = '/duplicates';
@@ -59,6 +59,12 @@
     .dm-opt-title { margin-top: .5rem; }
     .dm-modal.dm-wide { max-width: 95vw; }
   ` }));
+
+  function resolutionPill(f) {
+    const band = resolutionBand(f);
+    if (!band) return '';
+    return el('span', { className: `dm-band dm-band-${band}`, textContent: band, title: 'Resolution rating by the short side: low below 600, ok from 600 (720p), high from 1000 (1080p and more)' });
+  }
 
   // Rating of the bitrate against the lean limit of the resolution and the codec. The text is
   // always shown, so the colour is never the only signal.
@@ -394,7 +400,7 @@
         el('a', { href: `/scenes/${scene.id}`, textContent: scene.title || `Scene ${scene.id}` }),
         fmtDur(file.duration),
         fmtSize(file.size),
-        `${file.width}x${file.height}`,
+        el('span', {}, `${file.width}x${file.height}`, resolutionPill(file)),
         `${Math.round(file.frame_rate || 0)} fps`,
         el('span', {}, `${((file.bit_rate || 0) / 1e6).toFixed(2)} mbps`, bandPill(file)),
         file.video_codec || '',

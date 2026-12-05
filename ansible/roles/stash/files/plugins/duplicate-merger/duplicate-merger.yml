@@ -1,6 +1,6 @@
 name: Duplicate Merger
 description: The page /duplicates. Ranks the files of each duplicate, combines the metadata, merges, and deletes the other files.
-version: 0.3.0
+version: 0.4.0
 
 ui:
   requires:

@@ -35,6 +35,7 @@
   const OK_FROM = BANDS[1][1];
   const bitrateOf = (f) => (shortSide(f) ? Math.min(bitrateRatio(f), OK_FROM) : 0);
   const resClass = (s) => (s >= 1000 ? HD : s >= 600 ? SD : 0);
+  const resolutionBand = (f) => (shortSide(f) ? { [HD]: 'high', [SD]: 'ok', 0: 'low' }[resClass(shortSide(f))] : null);
 
   function candidates(scenes) {
     return scenes.flatMap((scene) => (scene.files || []).map((file) => ({ scene, file })));
@@ -155,7 +156,7 @@
   const totalSize = (scenes) => scenes.reduce((n, s) => n + (s.files || []).reduce((m, f) => m + (f.size || 0), 0), 0);
   const sortBySize = (list, sizeOf) => list.map((x, i) => ({ x, i, size: sizeOf(x) })).sort((a, b) => b.size - a.size || a.i - b.i).map((e) => e.x);
 
-  const api = { totalSize, sortBySize, phashDistance, distanceBand, fingerprint, pickKeeper, findConflicts, unionIds, targetSide, shortSide, leanBps, bitrateRatio, bitrateBand, bandWithoutCodec, BANDS };
+  const api = { totalSize, sortBySize, phashDistance, distanceBand, fingerprint, pickKeeper, findConflicts, unionIds, targetSide, shortSide, resolutionBand, leanBps, bitrateRatio, bitrateBand, bandWithoutCodec, BANDS };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.DupRank = api;
 })(typeof window !== 'undefined' ? window : globalThis);

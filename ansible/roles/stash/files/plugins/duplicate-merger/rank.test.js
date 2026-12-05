@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert');
-const { pickKeeper, findConflicts, unionIds } = require('./rank.js');
+const { pickKeeper, findConflicts, unionIds, resolutionBand } = require('./rank.js');
 
 let n = 0;
 const file = (o) => ({ id: ++n, width: 1280, height: 720, duration: 600, frame_rate: 30, bit_rate: 500000, size: 1e8, audio_codec: 'aac', mod_time: '2026-01-01', ...o });
@@ -207,4 +207,14 @@ test('bandWithoutCodec names the band only when the codec alone keeps the file b
   assert.equal(bandWithoutCodec(f(920, 'hevc')), null); // no codec factor
   assert.equal(bandWithoutCodec(f(1470, 'h264')), null); // ok with the factor too
   assert.equal(bandWithoutCodec(f(500, 'h264')), null); // low even without the factor
+});
+
+test('resolution band: below 600 low, from 600 ok, from 1000 high, by the short side', () => {
+  const band = (width, height) => resolutionBand({ width, height });
+  assert.equal(band(854, 480), 'low');
+  assert.equal(band(1280, 720), 'ok');
+  assert.equal(band(720, 1280), 'ok'); // portrait
+  assert.equal(band(1920, 1080), 'high');
+  assert.equal(band(3840, 2160), 'high');
+  assert.equal(band(0, 0), null);
 });
