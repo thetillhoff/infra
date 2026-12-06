@@ -10,10 +10,11 @@ Each row has a "Keep" button. In a group of one scene, it makes the file primary
 
 ## Verdicts
 
-Each condition applies to all files of the group, because Stash chains matches (A like B, B like C). The first match wins.
+A missing file is not compared. With only one file on the disk, the label is "Only one file exists" and that file is suggested. Else each condition applies to all files of the group on the disk, because Stash chains matches (A like B, B like C). The first match wins.
 
 | Verdict | Condition | Green suggestion |
 | --- | --- | --- |
+| Only one file exists | every other file is missing | yes |
 | Identical copy | same oshash | yes |
 | Check: length differs | durations differ by more than 2 s | no |
 | Check: phash missing | a file has no phash | no |
@@ -83,7 +84,7 @@ The new scene has no metadata. Tags, performers and the rating stay on the old s
 
 ## Automode
 
-"Automode..." resolves the groups where exactly one file is on the disk. It keeps that file and removes the records of the others. It first shows the totals and each group, over all pages, and looks at the disk again before it runs. It leaves a group whose scenes differ in picture or in a value such as the title. The first error stops it.
+"Automode..." resolves the groups where exactly one file is on the disk. It keeps that file and removes the records of the others. It first shows the totals and each group, over all pages, and looks at the disk again before it runs. It leaves a group whose scenes differ in a value such as the title. The first error stops it.
 
 ## Files missing on disk
 

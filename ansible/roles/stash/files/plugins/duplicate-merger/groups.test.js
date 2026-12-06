@@ -58,12 +58,19 @@ test('a page past the end shows the last page', () => {
     assert.deepEqual(picks.map((p) => [p.keep.file.id, p.drop.map((d) => d.file.id)]), [['11', ['10']], ['30', ['20']]]);
   });
 
+  test('a missing file is not compared', () => {
+    const { verdict } = require('./groups.js');
+    const gone = { ...file('60', true, '0000000000000000'), duration: 100 };
+    assert.deepEqual(verdict([file('50', false), gone]), { key: 'only', label: 'Only one file exists', suggest: true });
+    assert.equal(verdict([file('50', false), file('51', false), gone]).key, 'same');
+    assert.equal(autoPicks([block(scene('5', [file('50', false)]), scene('6', [gone]))]).length, 1);
+  });
+
   test('automode leaves every other block', () => {
     assert.deepEqual(autoPicks([
       block(scene('1', [file('10', false), file('11', false), file('12', true)])), // two files exist
       block(scene('2', [file('20', true), file('21', true)])), // none exists
       block(scene('3', [file('30', false)], { title: 'a' }), scene('4', [file('40', true)], { title: 'b' })), // metadata differs
-      block(scene('5', [file('50', false)]), scene('6', [file('60', true, '0000000000000000')])), // picture differs
     ]), []);
   });
 }

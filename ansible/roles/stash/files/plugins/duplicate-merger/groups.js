@@ -21,8 +21,11 @@
 
   const result = (key, label, suggest) => ({ key, label, suggest });
 
-  // Each condition applies to all files, because Stash chains matches. The first match wins.
-  function verdict(files) {
+  // Each condition applies to all files on the disk, because Stash chains matches. The first match wins.
+  function verdict(all) {
+    const present = all.filter((f) => !f.missing);
+    if (all.length > 1 && present.length === 1) return result('only', 'Only one file exists', true);
+    const files = present.length ? present : all;
     const oshashes = files.map((f) => fingerprint(f, 'oshash'));
     if (oshashes.every((h) => h && h === oshashes[0])) return result('identical', 'Identical copy', true);
     const durations = files.map((f) => f.duration || 0);
@@ -33,15 +36,15 @@
     return result('same', 'Same video', true);
   }
 
-  // Automode: the blocks where exactly one file is on the disk. Scenes that differ in picture or
-  // metadata still need a person.
+  // Automode: the blocks where exactly one file is on the disk. Scenes whose metadata differs
+  // still need a person.
   function autoPicks(blocks) {
     return blocks.flatMap((block) => {
       const present = block.files.filter((c) => !c.file.missing);
       if (present.length !== 1 || block.files.length < 2) return [];
       const keep = present[0];
       const others = block.scenes.filter((s) => s.id !== keep.scene.id);
-      if (others.length && (!verdict(block.files.map((c) => c.file)).suggest || findConflicts(keep.scene, others).length)) return [];
+      if (findConflicts(keep.scene, others).length) return [];
       return [{ block, keep, drop: block.files.filter((c) => c !== keep) }];
     });
   }

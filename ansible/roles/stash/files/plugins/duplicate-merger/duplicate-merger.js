@@ -482,7 +482,7 @@
       const sure = rating.suggest && !auto.manual;
       keep.onclick = () => (block.scenes.length > 1 ? openModal(block.scenes, file.id, sure, () => actions.resolved(block), () => actions.reload('A merge was done, but not the whole run. Check that video.')) : openCleanupModal(scene, file.id, sure, () => actions.resolved(block)));
       // Split is for a file that shows another picture. It needs a second file that stays in the scene.
-      const differs = file !== reference && phashDistance(fingerprint(file, 'phash'), fingerprint(reference, 'phash')) > SPLIT_ABOVE;
+      const differs = !file.missing && file !== reference && phashDistance(fingerprint(file, 'phash'), fingerprint(reference, 'phash')) > SPLIT_ABOVE;
       const canSplit = scene.files.length > 1;
       const split = el('button', { type: 'button', className: `btn ${differs && canSplit ? 'btn-success' : 'btn-outline-light'} dm-split`, textContent: 'Split...', disabled: !canSplit, title: canSplit ? 'Move this file into a new scene' : 'The only file of its scene' });
       split.onclick = () => openSplitModal(scene, [file], actions.reload);
