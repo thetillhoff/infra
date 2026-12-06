@@ -1,0 +1,21 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: rahoff
+resources:
+- namespace.yaml
+- networkPolicy-default-deny-ingress.yaml
+- ciliumNetworkPolicy-rahoff-from-gateway.yaml
+- limitRange-default-memory.yaml
+- serviceAccount-default.yaml
+- ghcr-pull.secret.yaml
+# - rahoff-secrets.secret.yaml   # add after the SOPS secret exists (see TODO.md of the rahoff repo)
+
+- pvc.yaml
+- deployment.yaml
+- service.yaml
+- httpRoute-http.yaml
+- httpRoute-https.yaml
+
+- imageRepository.yaml
+- imagePolicy.yaml
+- imageUpdateAutomation.yaml

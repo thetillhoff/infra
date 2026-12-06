@@ -1,0 +1,67 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: rahoff
+spec:
+  selector:
+    matchLabels:
+      app: rahoff
+  replicas: 1
+  strategy:
+    type: Recreate
+  template:
+    metadata:
+      labels:
+        app: rahoff
+    spec:
+      securityContext:
+        fsGroup: 65532
+      imagePullSecrets:
+      - name: ghcr-pull
+      containers:
+      - name: rahoff
+        image: ghcr.io/thetillhoff/rahoff.enforge.de:1 # {"$imagepolicy": "rahoff:rahoff"}
+        ports:
+        - containerPort: 80
+        securityContext:
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop: ["ALL"]
+          runAsNonRoot: true
+          runAsUser: 65532
+          seccompProfile:
+            type: RuntimeDefault
+        env:
+        - name: DATA_DIR
+          value: /data
+        - name: ORIGIN
+          value: https://rahoff.thetillhoff.de
+        - name: CONTACT_EMAIL
+          value: rahoff@email.de
+        - name: IP_HASH_KEY
+          valueFrom:
+            secretKeyRef:
+              name: rahoff-secrets
+              key: ip-hash-key
+        resources:
+          requests:
+            memory: 128Mi
+          limits:
+            memory: 1Gi # decoding a 50 megapixel photo needs about 200 MB
+        livenessProbe:
+          httpGet:
+            port: 80
+            path: /healthz
+          initialDelaySeconds: 5
+        readinessProbe:
+          httpGet:
+            port: 80
+            path: /healthz
+          periodSeconds: 5
+        volumeMounts:
+        - name: data
+          mountPath: /data
+      volumes:
+      - name: data
+        persistentVolumeClaim:
+          claimName: rahoff-data
