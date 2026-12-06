@@ -35,6 +35,7 @@
     .dm-actions { display: flex; gap: 2.5rem; }
     .dm-actions .btn { width: 5rem; }
     .dm-reason { width: 11rem; }
+    .dm-progress { width: 100%; height: 1rem; }
     /* Names show in full, because they help to spot a duplicate. */
     .dm-name { min-width: 18rem; overflow-wrap: anywhere; }
     .dm-head h2 { min-width: 0; overflow-wrap: anywhere; }
@@ -145,6 +146,9 @@
 
   const fmtEta = (s) => (s >= 3600 ? `${Math.floor(s / 3600)} h ${Math.round((s % 3600) / 60)} min` : s >= 60 ? `${Math.round(s / 60)} min` : `${Math.round(s)} s`);
 
+  // The time left, from the speed so far. Nothing is shown while there is too little to go by.
+  const etaText = (t0, done) => (done > 0.01 ? `, about ${fmtEta(((Date.now() - t0) * (1 - done)) / done / 1000)} left` : '');
+
   // Shows the progress of a job on a button until the job leaves the queue.
   async function followJob(id, button, verb) {
     const t0 = Date.now();
@@ -152,8 +156,7 @@
       const job = ((await gql(Q.jobs)).jobQueue || []).find((j) => j.id === String(id));
       if (!job) return;
       const p = job.progress || 0;
-      const eta = p > 0.01 ? `, about ${fmtEta(((Date.now() - t0) * (1 - p)) / p / 1000)} left` : '';
-      button.textContent = p > 0 ? `${verb} ${Math.round(p * 100)}%${eta}` : verb;
+      button.textContent = p > 0 ? `${verb} ${Math.round(p * 100)}%${etaText(t0, p)}` : verb;
       await new Promise((r) => setTimeout(r, 1500));
     }
   }
@@ -316,12 +319,18 @@
     status.setAttribute('role', 'status');
     const summary = el('dl', { className: 'dm-auto-sum' });
     const rows = el('div');
+    // The log shows only after an error. While the run is on, the bar and one line say where it is.
     const log = el('pre', { textContent: '' });
+    const bar = el('progress', { className: 'dm-progress' });
+    bar.setAttribute('aria-label', 'Groups done');
+    const tally = el('div');
+    const step = el('div', { className: 'dm-badge' });
+    const progress = el('div', { hidden: true }, bar, tally, step);
     const run = el('button', { type: 'button', className: 'btn btn-danger', textContent: 'Remove records', disabled: true });
     let close = () => {};
     let ran = false;
     close = dialog('Automode: keep the only file that exists', [status, summary,
-      el('div', { style: 'margin:.5rem 0' }, run, ' ', closeButton(() => { close(); if (ran) done(); })), log, rows], true);
+      el('div', { style: 'margin:.5rem 0' }, run, ' ', closeButton(() => { close(); if (ran) done(); })), progress, log, rows], true);
     log.hidden = true;
     let listed;
     try { listed = await freshPicks(blocks); } catch (e) { status.textContent = `Failed to check the files: ${e.message}`; return; }
@@ -340,23 +349,39 @@
     run.onclick = async () => {
       run.disabled = true;
       ran = true;
-      log.hidden = false;
-      const write = (m) => { log.textContent += m + '\n'; log.scrollTop = log.scrollHeight; };
+      const lines = [];
+      let current = '';
+      // The values of a step are for the log. The line under the bar names the step only.
+      const write = (m) => { lines.push(m); step.textContent = `${current}: ${m.replace(/\s*[[{].*$/, '')}`; };
       try {
         status.textContent = 'Checking the disk again...';
         const keys = new Set(listed.map(pickKey));
         // Only what the list showed and what is still true now.
         const picks = (await freshPicks(blocks)).filter((p) => keys.has(pickKey(p)));
+        status.textContent = 'Removing records...';
+        progress.hidden = false;
+        bar.max = picks.length || 1;
+        const t0 = Date.now();
+        const show = (n) => {
+          bar.value = n;
+          tally.textContent = `${n} of ${picks.length} groups done${n < picks.length ? etaText(t0, n / picks.length) : ''}`;
+        };
         for (const [i, p] of picks.entries()) {
-          status.textContent = `Working on group ${i + 1} of ${picks.length}...`;
-          write(`--- ${i + 1} of ${picks.length}: ${p.keep.file.path}`);
+          show(i);
+          current = p.keep.file.basename;
+          lines.push(`--- ${i + 1} of ${picks.length}: ${p.keep.file.path}`);
           if (p.block.scenes.length > 1) await runPlan(buildPlan(p.block.scenes, p.keep, p.drop, []), gql, write, false, streamStatus, window.FileSprites);
           else await runCleanup(p.keep.scene, p.keep.file.id, gql, write, {}, streamStatus, window.FileSprites);
         }
+        show(picks.length);
+        step.textContent = '';
         status.textContent = `Finished: ${picks.length} of ${listed.length} groups.`;
       } catch (e) {
         status.textContent = `Automode stopped: ${e.message}`;
-        write(`ERROR: ${e.message}`);
+        tally.textContent = tally.textContent.split(',')[0]; // no time left for a run that stopped
+        log.textContent = [...lines, `ERROR: ${e.message}`].join('\n');
+        log.hidden = false;
+        log.scrollTop = log.scrollHeight;
       }
     };
   }
