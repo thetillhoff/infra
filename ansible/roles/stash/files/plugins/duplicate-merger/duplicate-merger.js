@@ -285,6 +285,10 @@
   }
 
   // ---- automode -------------------------------------------------------------------------------
+  // One run at a time. It lives outside the page, so it goes on when the window or the page closes.
+  const auto = { busy: false, scenes: new Set(), text: '', started: () => {}, show: () => {}, finished: () => {} };
+  const keepTab = (e) => { e.preventDefault(); e.returnValue = ''; };
+  const inAuto = (block) => block.scenes.some((s) => auto.scenes.has(s.id));
   const pickKey = (p) => `${p.keep.file.id}:${p.drop.map((c) => c.file.id).join(',')}`;
   // Looks at the disk again for every file, so an old mark never decides a delete.
   async function freshPicks(blocks) {
@@ -314,7 +318,7 @@
     return region;
   }
 
-  async function openAutoModal(blocks, done) {
+  async function openAutoModal(blocks) {
     const status = el('p', { textContent: 'Checking which files exist...' });
     status.setAttribute('role', 'status');
     const summary = el('dl', { className: 'dm-auto-sum' });
@@ -328,9 +332,9 @@
     const progress = el('div', { hidden: true }, bar, tally, step);
     const run = el('button', { type: 'button', className: 'btn btn-danger', textContent: 'Remove records', disabled: true });
     let close = () => {};
-    let ran = false;
+    const hint = el('p', { className: 'dm-manual', hidden: true, textContent: 'This window can be closed: the run goes on, and the other groups stay usable. Do not close or reload the browser tab.' });
     close = dialog('Automode: keep the only file that exists', [status, summary,
-      el('div', { style: 'margin:.5rem 0' }, run, ' ', closeButton(() => { close(); if (ran) done(); })), progress, log, rows], true);
+      el('div', { style: 'margin:.5rem 0' }, run, ' ', closeButton(() => close())), hint, progress, log, rows], true);
     log.hidden = true;
     let listed;
     try { listed = await freshPicks(blocks); } catch (e) { status.textContent = `Failed to check the files: ${e.message}`; return; }
@@ -348,8 +352,11 @@
     run.disabled = false;
     run.onclick = async () => {
       run.disabled = true;
-      ran = true;
+      auto.busy = true;
+      hint.hidden = false;
+      window.addEventListener('beforeunload', keepTab);
       const lines = [];
+      const resolved = new Set(); // scene ids of the groups that are done
       let current = '';
       // The values of a step are for the log. The line under the bar names the step only.
       const write = (m) => { lines.push(m); step.textContent = `${current}: ${m.replace(/\s*[[{].*$/, '')}`; };
@@ -359,12 +366,17 @@
         // Only what the list showed and what is still true now.
         const picks = (await freshPicks(blocks)).filter((p) => keys.has(pickKey(p)));
         status.textContent = 'Removing records...';
+        // These groups leave the list now, so nobody works on them by hand meanwhile.
+        picks.forEach((p) => p.block.scenes.forEach((s) => auto.scenes.add(s.id)));
+        auto.started();
         progress.hidden = false;
         bar.max = picks.length || 1;
         const t0 = Date.now();
         const show = (n) => {
           bar.value = n;
           tally.textContent = `${n} of ${picks.length} groups done${n < picks.length ? etaText(t0, n / picks.length) : ''}`;
+          auto.text = `Automode: ${tally.textContent}`;
+          auto.show();
         };
         for (const [i, p] of picks.entries()) {
           show(i);
@@ -372,16 +384,25 @@
           lines.push(`--- ${i + 1} of ${picks.length}: ${p.keep.file.path}`);
           if (p.block.scenes.length > 1) await runPlan(buildPlan(p.block.scenes, p.keep, p.drop, []), gql, write, false, streamStatus, window.FileSprites);
           else await runCleanup(p.keep.scene, p.keep.file.id, gql, write, {}, streamStatus, window.FileSprites);
+          p.block.scenes.forEach((s) => resolved.add(s.id));
         }
         show(picks.length);
         step.textContent = '';
         status.textContent = `Finished: ${picks.length} of ${listed.length} groups.`;
+        auto.text = `Automode finished: ${picks.length} of ${listed.length} groups.`;
       } catch (e) {
         status.textContent = `Automode stopped: ${e.message}`;
         tally.textContent = tally.textContent.split(',')[0]; // no time left for a run that stopped
         log.textContent = [...lines, `ERROR: ${e.message}`].join('\n');
         log.hidden = false;
         log.scrollTop = log.scrollHeight;
+        auto.text = `Automode stopped after ${bar.value} groups: ${e.message}`;
+      } finally {
+        auto.busy = false;
+        auto.scenes.clear();
+        hint.hidden = true;
+        window.removeEventListener('beforeunload', keepTab);
+        auto.finished(resolved); // what was not done shows up again
       }
     };
   }
@@ -560,6 +581,8 @@
     const phash = el('div');
     const list = el('div');
     const pager = el('div', { className: 'dm-pager' });
+    const autoLine = el('p', { className: 'dm-badge' });
+    const autoButton = el('button', { type: 'button', className: 'btn btn-primary', textContent: 'Automode...', onclick: () => openAutoModal(blocks.filter((b) => !inAuto(b))) });
 
     const saveUrl = () => history.replaceState(history.state, '', `${location.pathname}?${new URLSearchParams(params)}`);
     const select = (label, key, options, reload) => {
@@ -574,10 +597,13 @@
     };
 
     function draw() {
-      params.page = clampPage(params.page, blocks.length, params.size);
-      const pages = Math.max(1, Math.ceil(blocks.length / params.size));
-      const shown = blocks.slice((params.page - 1) * params.size, params.page * params.size);
-      status.textContent = blocks.length ? `${blocks.length} ${blocks.length === 1 ? 'group' : 'groups'}, largest first` : 'No duplicates with these settings.';
+      const open = blocks.filter((b) => !inAuto(b));
+      autoButton.disabled = auto.busy;
+      autoLine.textContent = auto.text;
+      params.page = clampPage(params.page, open.length, params.size);
+      const pages = Math.max(1, Math.ceil(open.length / params.size));
+      const shown = open.slice((params.page - 1) * params.size, params.page * params.size);
+      status.textContent = open.length ? `${open.length} ${open.length === 1 ? 'group' : 'groups'}, largest first` : 'No duplicates with these settings.';
       list.replaceChildren(...shown.map((b) => blockNode(b, actions)));
       const turn = (step, text) => el('button', { type: 'button', className: 'btn btn-secondary btn-sm', textContent: text, disabled: params.page + step < 1 || params.page + step > pages, onclick: () => { params.page += step; saveUrl(); draw(); window.scrollTo(0, 0); } });
       pager.replaceChildren(...(pages > 1 ? [turn(-1, 'Previous page'), el('span', { textContent: `Page ${params.page} of ${pages}` }), turn(1, 'Next page')] : []));
@@ -611,6 +637,15 @@
       reload: (text) => { note.textContent = text || ''; load(); },
     };
 
+    // A run that started before this page opened reports here too.
+    auto.started = () => { if (alive) draw(); };
+    auto.show = () => { if (alive) autoLine.textContent = auto.text; };
+    auto.finished = (resolved) => {
+      if (!alive) return;
+      blocks = blocks.filter((b) => !b.scenes.some((s) => resolved.has(s.id)));
+      draw();
+    };
+
     async function drawPhashButton() {
       const { count } = (await gql(Q.noPhash)).findScenes;
       if (!count || !alive) return;
@@ -634,8 +669,8 @@
       el('div', { className: 'dm-controls' },
         select('Accuracy', 'distance', ACCURACY, true),
         select('Length difference', 'durationDiff', LENGTH, true),
-        el('button', { type: 'button', className: 'btn btn-primary', textContent: 'Automode...', onclick: () => openAutoModal(blocks, () => actions.reload()) })),
-      phash, note,
+        autoButton),
+      autoLine, phash, note,
       el('div', { className: 'dm-listhead' }, status, select('Groups for each page', 'size', SIZES.map((n) => [n, String(n)]), false)),
       list, pager);
     page.setAttribute('role', 'main'); // Stash has no main landmark

@@ -84,7 +84,7 @@ The new scene has no metadata. Tags, performers and the rating stay on the old s
 
 ## Automode
 
-"Automode..." resolves the groups where exactly one file is on the disk. It keeps that file and removes the records of the others. It first shows the totals and each group, over all pages, and looks at the disk again before it runs. It leaves a group whose scenes differ in a value such as the title. A bar shows the groups done and the time left, from the speed so far. The first error stops it, and only then the log shows.
+"Automode..." resolves the groups where exactly one file is on the disk. It keeps that file and removes the records of the others. It first shows the totals and each group, over all pages, and looks at the disk again before it runs. It leaves a group whose scenes differ in a value such as the title. The groups of a run leave the list at once. The window can be closed: the run goes on while the browser tab stays open, and the other groups stay usable. A bar shows the groups done and the time left, from the speed so far. The first error stops it, and only then the log shows.
 
 ## Files missing on disk
 
