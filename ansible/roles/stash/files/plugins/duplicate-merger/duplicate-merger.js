@@ -35,6 +35,10 @@
     .dm-actions { display: flex; gap: 2.5rem; }
     .dm-actions .btn { width: 5rem; }
     .dm-reason { width: 11rem; }
+    .dm-listhead { display: flex; flex-wrap: wrap; gap: .75rem; align-items: center; justify-content: space-between; margin-bottom: .5rem; }
+    .dm-listhead p { margin: 0; }
+    .dm-listhead label { display: flex; gap: .5rem; align-items: center; margin: 0 0 0 auto; white-space: nowrap; }
+    .dm-listhead select { width: auto; }
     .dm-auto-sum { display: grid; grid-template-columns: max-content max-content; gap: .15rem 1.5rem; }
     .dm-auto-sum dt { font-weight: normal; }
     .dm-auto-sum dd { margin: 0; text-align: right; font-weight: bold; }
@@ -314,7 +318,7 @@
     const records = sum((p) => p.drop.length);
     status.textContent = 'In each group below, only one file is still on the disk. No video file gets deleted.';
     summary.replaceChildren(...[
-      ['Groups resolved', listed.length],
+      ['Groups resolved', `${listed.length} of ${blocks.length}`],
       ['Records of missing files removed', records],
       ['Scenes merged into another scene', sum((p) => p.block.scenes.length - 1)],
     ].flatMap(([term, value]) => [el('dt', { textContent: term }), el('dd', { textContent: String(value) })]));
@@ -591,9 +595,10 @@
       el('div', { className: 'dm-controls' },
         select('Accuracy', 'distance', ACCURACY, true),
         select('Length difference', 'durationDiff', LENGTH, true),
-        select('Groups for each page', 'size', SIZES.map((n) => [n, String(n)]), false),
         el('button', { type: 'button', className: 'btn btn-secondary btn-sm', textContent: 'Automode...', onclick: () => openAutoModal(blocks, () => actions.reload()) })),
-      phash, note, status, list, pager);
+      phash, note,
+      el('div', { className: 'dm-listhead' }, status, select('Groups for each page', 'size', SIZES.map((n) => [n, String(n)]), false)),
+      list, pager);
     page.setAttribute('role', 'main'); // Stash has no main landmark
     root.replaceChildren(page);
     load();

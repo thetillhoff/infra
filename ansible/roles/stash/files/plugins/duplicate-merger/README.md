@@ -2,7 +2,7 @@
 
 The page `/duplicates` (Settings, Tools, "Scene Tools", button "Duplicates") lists every video that has more than one file. One group is one video, one row is one file. The files can be in one scene or in several scenes.
 
-A group comes from the duplicate query of Stash (`findDuplicateScenes`) and from each scene with several files. Groups that share a scene become one. The largest total size comes first, so the work that frees the most space is done first. The controls are those of the native Duplicate Checker (accuracy, length difference, page size), with its defaults. The URL holds them.
+A group comes from the duplicate query of Stash (`findDuplicateScenes`) and from each scene with several files. Groups that share a scene become one. The largest total size comes first, so the work that frees the most space is done first. The controls are those of the native Duplicate Checker (accuracy, length difference, page size), with its defaults. The page size sits above the list, on the right. The URL holds them.
 
 Each row has a "Keep" button. In a group of one scene, it makes the file primary and deletes the others. In a group of several scenes, it also combines the metadata and merges the scenes. Both open a dialog that lists the file to keep and the files to delete. **"Keep" deletes every other file of the group.** When a run fails after the merge, the dialog keeps its log and the page loads the list again.
 
