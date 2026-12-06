@@ -1,0 +1,16 @@
+name: Flatten Folders
+description: The page /flatten moves a video out of a folder that only repeats its name, and removes empty folders.
+version: 0.1.0
+
+ui:
+  javascript:
+    - flatten.js
+
+exec:
+  - python3
+  - "{pluginDir}/flatten.py"
+interface: raw
+
+tasks:
+  - name: Apply flatten
+    description: Runs the moves and removals that the page /flatten lists. It does nothing when started by hand.
