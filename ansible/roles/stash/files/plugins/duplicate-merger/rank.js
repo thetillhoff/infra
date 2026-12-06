@@ -138,6 +138,7 @@
 
   // ---- performer names in a text ------------------------------------------------------------------
   const MIN_NAME = 4; // a shorter name is a common part of other words
+  const MIN_EMBED = 8; // letters a name needs before it is also searched inside other letters
   const MIN_FUZZY = 5; // letters a word needs before one typo counts as the same word
   const wordsOf = (text) => [...text.matchAll(/[\p{L}\p{N}]+/gu)].map((m) => ({ word: m[0].toLowerCase(), start: m.index, end: m.index + m[0].length }));
   // At most one letter added, removed or changed.
@@ -150,6 +151,17 @@
     return a.slice(i + skipA) === b.slice(i + skipB);
   }
   const sameWord = (a, b) => a === b || (Math.min(a.length, b.length) >= MIN_FUZZY - 1 && b.length >= MIN_FUZZY && oneTypo(a, b));
+
+  // The letters and digits of a text in lower case, and where each one sits in the text.
+  function squash(text) {
+    const chars = [];
+    const at = [];
+    [...text].reduce((i, c) => {
+      if (/[\p{L}\p{N}]/u.test(c)) { chars.push(c.toLowerCase()); at.push(i); }
+      return i + c.length;
+    }, 0);
+    return { text: chars.join(''), at };
+  }
 
   // The [start, end) ranges of the names in the text, without overlaps. A name matches as a whole:
   // its words in order with any separator, or written as one word.
@@ -165,6 +177,15 @@
         if (run.length === parts.length && parts.every((part, k) => sameWord(run[k].word, part))) found.push([w.start, run[run.length - 1].end]);
         else if (parts.length > 1 && w.word === joined) found.push([w.start, w.end]);
       });
+    }
+    // A long name is also found without any separator, inside other letters.
+    const flat = squash(text);
+    for (const name of names) {
+      const joined = squash(name).text;
+      if (joined.length < MIN_EMBED) continue;
+      for (let from = flat.text.indexOf(joined); from >= 0; from = flat.text.indexOf(joined, from + joined.length)) {
+        found.push([flat.at[from], flat.at[from + joined.length - 1] + 1]);
+      }
     }
     // The longest match wins where two overlap.
     return found.sort((a, b) => (b[1] - b[0]) - (a[1] - a[0])).reduce((kept, r) => (kept.some((k) => r[0] < k[1] && k[0] < r[1]) ? kept : [...kept, r]), []).sort((a, b) => a[0] - b[0]);

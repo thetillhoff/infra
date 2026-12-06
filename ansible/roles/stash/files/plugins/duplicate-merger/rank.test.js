@@ -262,3 +262,24 @@ test('prefill: performers of the scenes and every name or alias match, tags of a
   ];
   assert.deepEqual(prefill(scenes, '10', people), { performerIds: ['p9', 'p1', 'p2', 'p3', 'p4'], tagIds: ['t1', 't2'], studioId: 's2' });
 });
+
+// ---- names that are written without spaces ----
+{
+  const { nameHits } = require('./rank.js');
+  const hit = (text, names) => nameHits(text, names).map(([a, b]) => text.slice(a, b));
+
+  test('a long name is found inside other letters, also across separators', () => {
+    assert.deepEqual(hit('foofirstnamelastnamebar', ['Firstname Lastname']), ['firstnamelastname']);
+    assert.deepEqual(hit('xx_allie_jamesbar.mp4', ['Allie James']), ['allie_james']);
+    assert.deepEqual(hit('ALLIEJAMES', ['allie james']), ['ALLIEJAMES']);
+  });
+
+  test('a short name is not searched inside other letters', () => {
+    assert.deepEqual(hit('hannleeds', ['Ann Lee']), []); // 6 letters
+    assert.deepEqual(hit('foolexybar', ['Lexy']), []);
+  });
+
+  test('one place gets one range, the longest', () => {
+    assert.deepEqual(hit('allie james', ['Allie James', 'AllieJames']), ['allie james']);
+  });
+}
