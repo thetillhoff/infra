@@ -40,7 +40,7 @@ const k8sClusterEndpointDomain = `${k8sClusterName}.k8s.${domain}`;
 // entry: gets Cloudflare's rate limiting (see the http_ratelimit Ruleset below) and WAF.
 // Never add the k8s API endpoint here - Cloudflare proxying only speaks HTTP(S), and
 // port 6443 isn't that.
-const cloudflareProxiedDnsNames = [`cloud.${domain}`];
+const cloudflareProxiedDnsNames = [`cloud.${domain}`, `rahoff.${domain}`];
 
 new Dns(
   "dns",

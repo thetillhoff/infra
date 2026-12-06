@@ -1,0 +1,9 @@
+apiVersion: image.toolkit.fluxcd.io/v1
+kind: ImageRepository
+metadata:
+  name: rahoff
+spec:
+  image: ghcr.io/thetillhoff/rahoff.enforge.de
+  interval: 5m0s
+  secretRef:
+    name: ghcr-pull
