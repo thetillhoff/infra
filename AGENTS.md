@@ -119,6 +119,8 @@ Notes about one app or one component are in a `README.md` next to it (list: `fin
 
 Each app dir typically contains: namespace, a `default` ServiceAccount without API token (`serviceAccount-default.yaml`), deployment/statefulset, service, HTTPRoutes (http+https), imagePolicy + imageRepository + imageUpdateAutomation (own images only; third-party images: "Renovate" in `README.md`), and optionally `*.secret.yaml` (SOPS-encrypted).
 
+To add an app of your own, copy `apps/hydra/wedding-website/` (a Go app with a volume and image automation), replace the name and host, and add `clusters/hydra/app-<name>.yaml`. The `ghcr-pull.secret.yaml` can be copied unchanged. Give the Deployment a memory limit: the default of the LimitRange is 256Mi. A secret file stays out of the `kustomization.yaml` until it exists, because a missing file breaks the build. A host that needs the visitor country goes into `cloudflareProxiedDnsNames` in `pulumi/index.ts`.
+
 ### Networking / Ingress
 
 Cilium is both the CNI and the Gateway API implementation (no separate ingress controller). Apps expose themselves via `HTTPRoute` resources referencing Gateways in `kubernetes/infrastructure/resources/gateways/`. Network policies use `CiliumClusterwideNetworkPolicy` in `kubernetes/infrastructure/resources/firewall/`.
