@@ -1,0 +1,15 @@
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: vaultwarden
+# The only way in is the pw-proxy of private-endpoints (tailnet). There is no public route.
+spec:
+  podSelector:
+    matchLabels: {app: vaultwarden}
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels: {kubernetes.io/metadata.name: private-endpoints}
+      ports:
+        - {protocol: TCP, port: 80}

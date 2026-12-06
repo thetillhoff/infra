@@ -27,7 +27,6 @@ const clusterDnsNames = [
   `${domain}`,
   `link.${domain}`,
   `analytics.${domain}`,
-  `pw.${domain}`,
   `webscan.${domain}`,
   `wedding.${domain}`,
   `cloud.${domain}`, // federated-cloud-platform public marketplace
