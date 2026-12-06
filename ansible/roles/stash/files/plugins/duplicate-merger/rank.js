@@ -139,18 +139,9 @@
   // ---- performer names in a text ------------------------------------------------------------------
   const MIN_NAME = 4; // a shorter name is a common part of other words
   const MIN_EMBED = 8; // letters a name needs before it is also searched inside other letters
-  const MIN_FUZZY = 5; // letters a word needs before one typo counts as the same word
   const wordsOf = (text) => [...text.matchAll(/[\p{L}\p{N}]+/gu)].map((m) => ({ word: m[0].toLowerCase(), start: m.index, end: m.index + m[0].length }));
-  // At most one letter added, removed or changed.
-  function oneTypo(a, b) {
-    if (Math.abs(a.length - b.length) > 1) return false;
-    let i = 0;
-    while (i < a.length && a[i] === b[i]) i += 1;
-    const skipA = a.length >= b.length ? 1 : 0;
-    const skipB = b.length >= a.length ? 1 : 0;
-    return a.slice(i + skipA) === b.slice(i + skipB);
-  }
-  const sameWord = (a, b) => a === b || (Math.min(a.length, b.length) >= MIN_FUZZY - 1 && b.length >= MIN_FUZZY && oneTypo(a, b));
+  const sameParts = (a, b) => a.length === b.length && [...a].sort().join('|') === [...b].sort().join('|');
+  const orders = (parts) => (parts.length < 2 ? [parts] : parts.flatMap((p, i) => orders([...parts.slice(0, i), ...parts.slice(i + 1)]).map((rest) => [p, ...rest])));
 
   // The letters and digits of a text in lower case, and where each one sits in the text.
   function squash(text) {
@@ -164,27 +155,26 @@
   }
 
   // The [start, end) ranges of the names in the text, without overlaps. A name matches as a whole:
-  // its words in order with any separator, or written as one word.
+  // its parts next to each other in any order, with any separator or none. Case does not matter. A
+  // different spelling is another name.
   function nameHits(text, names) {
     const words = wordsOf(text);
+    const flat = squash(text);
     const found = [];
     for (const name of names) {
       const parts = wordsOf(name).map((w) => w.word);
-      const joined = parts.join('');
-      if (joined.length < MIN_NAME) continue;
+      if (parts.join('').length < MIN_NAME) continue;
       words.forEach((w, i) => {
         const run = words.slice(i, i + parts.length);
-        if (run.length === parts.length && parts.every((part, k) => sameWord(run[k].word, part))) found.push([w.start, run[run.length - 1].end]);
-        else if (parts.length > 1 && w.word === joined) found.push([w.start, w.end]);
+        if (run.length === parts.length && sameParts(run.map((r) => r.word), parts)) found.push([w.start, run[run.length - 1].end]);
       });
-    }
-    // A long name is also found without any separator, inside other letters.
-    const flat = squash(text);
-    for (const name of names) {
-      const joined = squash(name).text;
-      if (joined.length < MIN_EMBED) continue;
-      for (let from = flat.text.indexOf(joined); from >= 0; from = flat.text.indexOf(joined, from + joined.length)) {
-        found.push([flat.at[from], flat.at[from + joined.length - 1] + 1]);
+      // A long name is also found without any separator, inside other letters.
+      if (parts.join('').length < MIN_EMBED || parts.length > 4) continue;
+      for (const order of orders(parts)) {
+        const joined = order.join('');
+        for (let from = flat.text.indexOf(joined); from >= 0; from = flat.text.indexOf(joined, from + joined.length)) {
+          found.push([flat.at[from], flat.at[from + joined.length - 1] + 1]);
+        }
       }
     }
     // The longest match wins where two overlap.

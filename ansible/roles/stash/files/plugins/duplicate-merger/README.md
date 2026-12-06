@@ -61,7 +61,7 @@ Next to the bit rate, a label shows how it compares to the lean limit of the res
 
 ## Name and folder of the kept file
 
-The file name and the scene title of the kept file are always equal afterwards. Both dialogs list every name once: the title of the scenes and the names of the files, shown with the extension of the kept file. The title of the kept scene is selected at the start, else the name of the kept file. The title has no extension. The title is set after the move, so a failed move leaves it as it was. Names and aliases of the performers of Stash are blue and underlined in the name list. A match ignores case and separators and allows one typo in a longer word. A name of 8 letters or more is also found without any separator, inside other letters (`foofirstnamelastnamebar`). A list shows only when it has more than one option.
+The file name and the scene title of the kept file are always equal afterwards. Both dialogs list every name once: the title of the scenes and the names of the files, shown with the extension of the kept file. The title of the kept scene is selected at the start, else the name of the kept file. The title has no extension. The title is set after the move, so a failed move leaves it as it was. Names and aliases of the performers of Stash are blue and underlined in the name list. A match ignores case and separators, and the parts of a name can come in any order (`James Allie` finds `Allie James`). A different spelling is another name: there is no typo matching. A name of 8 letters or more is also found without any separator, inside other letters (`foofirstnamelastnamebar`). A list shows only when it has more than one option.
 
 ## Performers, studio and tags
 

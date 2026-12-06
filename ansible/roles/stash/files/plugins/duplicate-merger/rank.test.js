@@ -231,11 +231,18 @@ test('resolution band: below 720 low, 720 to 1080 ok, above high, by the short s
     assert.deepEqual(hit('x_allie_james_480p', ['Allie James']), ['allie_james']);
   });
 
-  test('one typo is allowed in a word of five letters or more', () => {
-    assert.deepEqual(hit('Veronica Avlov gets it', ['Veronica Avluv']), ['Veronica Avlov']);
-    assert.deepEqual(hit('veronic avluv', ['Veronica Avluv']), ['veronic avluv']);
-    assert.deepEqual(hit('allie janes', ['Allie James']), ['allie janes']);
-    assert.deepEqual(hit('Roy Reyes', ['Roy Raye']), []); // short words must be equal
+  test('no typo counts: a different spelling is another name', () => {
+    assert.deepEqual(hit('Anghela Smith', ['Angela Smith']), []);
+    assert.deepEqual(hit('Veronica Avlov', ['Veronica Avluv']), []);
+    assert.deepEqual(hit('allie janes', ['Allie James']), []);
+  });
+
+  test('the parts of a name can come in any order', () => {
+    assert.deepEqual(hit('x James_Allie y', ['Allie James']), ['James_Allie']);
+    assert.deepEqual(hit('x lastname-firstname y', ['Firstname Lastname']), ['lastname-firstname']);
+    assert.deepEqual(hit('Lee Ann Marie', ['Ann Marie Lee']), ['Lee Ann Marie']);
+    assert.deepEqual(hit('Ann Lee Marie', ['Ann Marie Lee']), ['Ann Lee Marie']);
+    assert.deepEqual(hit('Ann Lee and Marie', ['Ann Marie Lee']), []); // the parts stay next to each other
   });
 
   test('only full names, at word ends, and each place once', () => {
@@ -270,6 +277,7 @@ test('prefill: performers of the scenes and every name or alias match, tags of a
 
   test('a long name is found inside other letters, also across separators', () => {
     assert.deepEqual(hit('foofirstnamelastnamebar', ['Firstname Lastname']), ['firstnamelastname']);
+    assert.deepEqual(hit('foolastnamefirstnamebar', ['Firstname Lastname']), ['lastnamefirstname']);
     assert.deepEqual(hit('xx_allie_jamesbar.mp4', ['Allie James']), ['allie_james']);
     assert.deepEqual(hit('ALLIEJAMES', ['allie james']), ['ALLIEJAMES']);
   });
