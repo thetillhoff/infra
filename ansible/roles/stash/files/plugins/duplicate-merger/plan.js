@@ -26,6 +26,7 @@
     move: `mutation ($input: MoveFilesInput!) { moveFiles(input: $input) }`,
     create: `mutation ($input: SceneCreateInput!) { sceneCreate(input: $input) { id } }`,
     assign: `mutation ($input: AssignSceneFileInput!) { sceneAssignFile(input: $input) }`,
+    studios: `query { findStudios(filter: { per_page: -1 }) { studios { id name aliases } } }`,
     performers: `query { findPerformers(filter: { per_page: -1 }) { performers { id name alias_list } } }`,
     fileAt: `query ($path: String) { findFile(path: $path) { id path } }`,
     prune: `mutation ($d: String, $folders: Map) { runPluginTask(plugin_id: "empty-folders", task_name: "Remove empty folders", description: $d, args_map: { folders: $folders }) }`,
@@ -202,7 +203,8 @@
   }
 
   // Runs the plan. Every mutation goes through `call`; with dry=true nothing is sent.
-  async function runPlan(plan, gql, log, dry, probe, sprites = NO_SPRITES) {
+  // With `collect` (an array), the folders to prune are added to it and the caller starts one task for all groups.
+  async function runPlan(plan, gql, log, dry, probe, sprites = NO_SPRITES, collect = null) {
     const call = async (label, q, v) => {
       log(`${dry ? '[dry run] would run' : 'run'} ${label} ${JSON.stringify(v)}`);
       return dry ? null : gql(q, v);
@@ -244,7 +246,7 @@
         if (dry && plan.title) log(`[dry run] would set the title ${plan.title}`);
         if (!dry) await setTitle(plan.dest.id, plan.title, plan.dest.title, gql, log);
       } finally {
-        if (!dry) await pruneFolders(folders, gql, log);
+        if (!dry) await (collect ? collect.push(...folders) : pruneFolders(folders, gql, log));
       }
     } catch (e) { throw merged(e); }
     log(dry ? 'dry run done, nothing changed' : 'done');
@@ -253,7 +255,7 @@
   // A scene that holds several files (made by the native Merge): keep one file, delete the rest.
   // It reads the scene again first, so a run that repeats an earlier one (or works on a stale page)
   // deletes only the files that still exist and never fails on a record that is gone.
-  async function runCleanup(scene, keepFileId, gql, log, move = {}, probe, sprites = NO_SPRITES) {
+  async function runCleanup(scene, keepFileId, gql, log, move = {}, probe, sprites = NO_SPRITES, collect = null) {
     const fresh = (await gql(Q.scenes, { ids: [scene.id] })).findScenes.scenes[0];
     const have = (fresh?.files || []).map((f) => f.id);
     if (!have.includes(keepFileId)) throw new Error('The file to keep is not in this scene any more. Reload the page.');
@@ -285,7 +287,7 @@
       }
       await setTitle(scene.id, move.title, scene.title, gql, log);
     } finally {
-      await pruneFolders(folders, gql, log);
+      await (collect ? collect.push(...folders) : pruneFolders(folders, gql, log));
     }
     log('done');
   }
@@ -335,7 +337,7 @@
     return found;
   }
 
-  const api = { Q, buildPlan, runPlan, runCleanup, runSplit, moveInput, targetTaken, markMissing, nameOptions };
+  const api = { Q, buildPlan, pruneFolders, runPlan, runCleanup, runSplit, moveInput, targetTaken, markMissing, nameOptions };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.DupPlan = api;
 })(typeof window !== 'undefined' ? window : globalThis);

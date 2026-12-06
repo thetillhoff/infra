@@ -138,7 +138,8 @@
 
   // ---- performer names in a text ------------------------------------------------------------------
   const MIN_NAME = 4; // a shorter name is a common part of other words
-  const MIN_EMBED = 8; // letters a name needs before it is also searched inside other letters
+  const MIN_EDGE = 5; // letters a name needs before it is also searched at the start or end of other letters
+  const MIN_EMBED = 8; // letters a name needs before it is also searched anywhere inside other letters
   const wordsOf = (text) => [...text.matchAll(/[\p{L}\p{N}]+/gu)].map((m) => ({ word: m[0].toLowerCase(), start: m.index, end: m.index + m[0].length }));
   const sameParts = (a, b) => a.length === b.length && [...a].sort().join('|') === [...b].sort().join('|');
   const orders = (parts) => (parts.length < 2 ? [parts] : parts.flatMap((p, i) => orders([...parts.slice(0, i), ...parts.slice(i + 1)]).map((rest) => [p, ...rest])));
@@ -168,30 +169,86 @@
         const run = words.slice(i, i + parts.length);
         if (run.length === parts.length && sameParts(run.map((r) => r.word), parts)) found.push([w.start, run[run.length - 1].end]);
       });
-      // A long name is also found without any separator, inside other letters.
-      if (parts.join('').length < MIN_EMBED || parts.length > 4) continue;
+      // Without any separator: a long name is found inside other letters, a shorter one (from MIN_EDGE)
+      // only at the start or the end of the text.
+      const total = parts.join('').length;
+      if (total < MIN_EDGE || parts.length > 4) continue;
       for (const order of orders(parts)) {
         const joined = order.join('');
-        for (let from = flat.text.indexOf(joined); from >= 0; from = flat.text.indexOf(joined, from + joined.length)) {
-          found.push([flat.at[from], flat.at[from + joined.length - 1] + 1]);
+        const starts = [];
+        if (total >= MIN_EMBED) for (let from = flat.text.indexOf(joined); from >= 0; from = flat.text.indexOf(joined, from + joined.length)) starts.push(from);
+        else {
+          if (flat.text.startsWith(joined)) starts.push(0);
+          if (flat.text.endsWith(joined)) starts.push(flat.text.length - joined.length);
         }
+        for (const from of starts) found.push([flat.at[from], flat.at[from + joined.length - 1] + 1]);
       }
     }
     // The longest match wins where two overlap.
     return found.sort((a, b) => (b[1] - b[0]) - (a[1] - a[0])).reduce((kept, r) => (kept.some((k) => r[0] < k[1] && k[0] < r[1]) ? kept : [...kept, r]), []).sort((a, b) => a[0] - b[0]);
   }
 
+  // The texts that name a performer or a studio: the title and file name of each scene, and each folder of its files.
+  // Each text is searched alone, so a name at its start or end counts.
+  const nameTexts = (scenes) => scenes.flatMap((s) => [s.title || '', ...s.files.flatMap((f) => [f.basename.replace(/\.[^.]*$/, ''), ...f.path.split('/').slice(0, -1)])]).filter(Boolean);
+
+  // The studio with the longest name found in the texts, else null. Ties go to the first studio of the list.
+  function detectStudio(texts, studios) {
+    let best = null;
+    let length = 0;
+    for (const s of studios) {
+      const names = [s.name, ...(s.aliases || [])];
+      for (const t of texts) {
+        const size = Math.max(0, ...nameHits(t, names).map(([a, b]) => b - a));
+        if (size > length) { best = s.id; length = size; }
+      }
+    }
+    return best;
+  }
+
   // What the keep window starts with. A name or alias that fits several performers adds them all.
-  function prefill(scenes, keepFileId, performers) {
+  function prefill(scenes, keepFileId, performers, studios = []) {
     const own = scenes.find((s) => s.files.some((f) => f.id === keepFileId));
     const ordered = [own, ...scenes.filter((s) => s !== own)];
-    const texts = ordered.flatMap((s) => [s.title || '', ...s.files.map((f) => f.basename.replace(/\.[^.]*$/, ''))]);
+    const texts = nameTexts(ordered);
     const matched = performers.filter((p) => texts.some((t) => nameHits(t, [p.name, ...(p.alias_list || [])]).length)).map((p) => p.id);
     return {
       performerIds: [...new Set([...ordered.flatMap((s) => idsOf(s.performers)), ...matched])],
       tagIds: [...new Set(ordered.flatMap((s) => idsOf(s.tags)))],
-      studioId: ordered.find((s) => s.studio)?.studio.id ?? null,
+      studioId: ordered.find((s) => s.studio)?.studio.id ?? detectStudio(texts, studios),
     };
+  }
+
+  // The [start, end) ranges of `a` that `b` does not share, found with the longest common subsequence of
+  // the characters. Null when the two share less than half of the longer text: then a mark would be noise.
+  function differences(a, b) {
+    const x = [...a.toLowerCase()];
+    const y = [...b.toLowerCase()];
+    const table = Array.from({ length: x.length + 1 }, () => new Uint16Array(y.length + 1));
+    for (let i = x.length - 1; i >= 0; i--) for (let j = y.length - 1; j >= 0; j--) table[i][j] = x[i] === y[j] ? table[i + 1][j + 1] + 1 : Math.max(table[i + 1][j], table[i][j + 1]);
+    if (table[0][0] * 2 < Math.max(x.length, y.length)) return null;
+    const shared = new Set();
+    for (let i = 0, j = 0; i < x.length && j < y.length;) {
+      if (x[i] === y[j]) { shared.add(i); i++; j++; } else if (table[i + 1][j] >= table[i][j + 1]) i++; else j++;
+    }
+    const ranges = [];
+    const offsets = [0]; // code point index -> string offset
+    for (const c of [...a]) offsets.push(offsets[offsets.length - 1] + c.length);
+    for (let i = 0; i < x.length; i++) {
+      if (shared.has(i)) continue;
+      const last = ranges[ranges.length - 1];
+      if (last && last[1] === offsets[i]) last[1] = offsets[i + 1]; else ranges.push([offsets[i], offsets[i + 1]]);
+    }
+    return ranges;
+  }
+
+  // For each text, the ranges in which it differs from the other texts that are alike enough.
+  function nameDifferences(texts) {
+    return texts.map((t, i) => texts.flatMap((o, j) => (i === j || t === o ? [] : differences(t, o) || [])).sort((p, q) => p[0] - q[0]).reduce((out, r) => {
+      const last = out[out.length - 1];
+      if (last && r[0] <= last[1]) last[1] = Math.max(last[1], r[1]); else out.push([...r]);
+      return out;
+    }, []));
   }
 
   // ---- how alike two files are ----------------------------------------------------
@@ -214,7 +271,7 @@
   const totalSize = (scenes) => scenes.reduce((n, s) => n + (s.files || []).reduce((m, f) => m + (f.size || 0), 0), 0);
   const sortBySize = (list, sizeOf) => list.map((x, i) => ({ x, i, size: sizeOf(x) })).sort((a, b) => b.size - a.size || a.i - b.i).map((e) => e.x);
 
-  const api = { nameHits, prefill, totalSize, sortBySize, phashDistance, distanceBand, fingerprint, pickKeeper, findConflicts, unionIds, targetSide, shortSide, resolutionBand, leanBps, bitrateRatio, bitrateBand, bandWithoutCodec, BANDS };
+  const api = { nameHits, prefill, nameDifferences, totalSize, sortBySize, phashDistance, distanceBand, fingerprint, pickKeeper, findConflicts, unionIds, targetSide, shortSide, resolutionBand, leanBps, bitrateRatio, bitrateBand, bandWithoutCodec, BANDS };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.DupRank = api;
 })(typeof window !== 'undefined' ? window : globalThis);

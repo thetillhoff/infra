@@ -3,9 +3,9 @@
 (function () {
   'use strict';
 
-  const { nameHits, prefill, pickKeeper, findConflicts, resolutionBand, bitrateBand, bandWithoutCodec, bitrateRatio, phashDistance, distanceBand, fingerprint, totalSize } = window.DupRank;
+  const { nameHits, prefill, nameDifferences, pickKeeper, findConflicts, resolutionBand, bitrateBand, bandWithoutCodec, bitrateRatio, phashDistance, distanceBand, fingerprint, totalSize } = window.DupRank;
   const { buildBlocks, autoPicks, verdict, pageParams, clampPage } = window.DupGroups;
-  const { Q, buildPlan, runPlan, runCleanup, runSplit, moveInput, targetTaken, markMissing, nameOptions } = window.DupPlan;
+  const { Q, buildPlan, pruneFolders, runPlan, runCleanup, runSplit, moveInput, targetTaken, markMissing, nameOptions } = window.DupPlan;
   const PAGE_PATH = '/duplicates';
   const el = (tag, props = {}, ...kids) => {
     const n = Object.assign(document.createElement(tag), props);
@@ -52,6 +52,7 @@
     .dm-files tr.dm-gone { opacity: .5; }
     .dm-files .scene-path { word-break: break-all; }
     .dm-sprite { width: 100px; }
+    .dm-zoom { position: fixed; z-index: 3000; pointer-events: none; max-width: 70vw; max-height: 90vh; border: 2px solid #fff; background: #000; box-shadow: 0 4px 24px rgba(0, 0, 0, .7); }
     .dm-compare { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 30rem), 1fr)); gap: 1rem; align-items: start; margin-bottom: 1rem; }
     .dm-compare img { display: block; max-width: 100%; max-height: 70vh; }
     .dm-compare figure { margin: 0; max-width: 40rem; }
@@ -77,6 +78,7 @@
     .dm-opts label { display: flex; gap: .6rem; align-items: baseline; margin: 0; padding: .2rem .5rem; border-radius: 3px; cursor: pointer; font-family: SFMono-Regular, Menlo, Consolas, monospace; word-break: break-all; }
     .dm-opts label:hover { background: rgba(255, 255, 255, .08); }
     .dm-artist { background: none; padding: 0; color: #8ec5f0; text-decoration: underline; }
+    .dm-diff { text-decoration: underline wavy #f0ad4e; text-underline-offset: .2em; }
     .dm-opts label.dm-opt-sel { background: rgba(19, 124, 189, .4); }
     .dm-opt-title { margin-top: .5rem; }
     .dm-modal.dm-wide { max-width: 95vw; }
@@ -187,18 +189,38 @@
   const performerNames = () => performerList()
     .then((list) => list.flatMap((p) => [p.name, ...(p.alias_list || [])]))
     .catch((e) => { console.error('duplicate-merger: the performers could not be read', e); return []; });
+  // The text as nodes, with a class on each marked range. `marks`: [from, to, className, title].
+  function paint(text, marks) {
+    const cuts = [...new Set([0, text.length, ...marks.flatMap(([a, b]) => [a, b])])].sort((x, y) => x - y);
+    return cuts.slice(0, -1).map((from, i) => {
+      const piece = text.slice(from, cuts[i + 1]);
+      const on = marks.filter(([a, b]) => a <= from && cuts[i + 1] <= b);
+      return on.length ? el('span', { className: on.map((m) => m[2]).join(' '), title: on.map((m) => m[3]).join(', '), textContent: piece }) : piece;
+    });
+  }
+  const DIFF = 'Differs from the other names';
+  const diffMarks = (ranges, base = 0) => ranges.map(([a, b]) => [base + a, base + b, 'dm-diff', DIFF]);
+
+  // `plain` rows (a folder) get no performer marks. `diff` is the ranges of the stem that differ from the other rows.
   async function markNames(spans) {
     const names = await performerNames();
-    for (const { node, stem, rest } of spans) {
-      let at = 0;
-      const parts = nameHits(stem, names).flatMap(([from, to]) => {
-        const before = stem.slice(at, from);
-        at = to;
-        return [before, el('mark', { className: 'dm-artist', textContent: stem.slice(from, to), title: 'A performer of Stash' })];
-      });
-      node.replaceChildren(...parts, stem.slice(at) + rest);
+    for (const { node, stem, rest, diff = [], plain } of spans) {
+      const people = plain ? [] : nameHits(stem, names).map(([a, b]) => [a, b, 'dm-artist', 'A performer of Stash']);
+      node.replaceChildren(...paint(stem + rest, [...people, ...diffMarks(diff)]));
     }
   }
+
+  // The Keep and Delete lines of a dialog; the first file is kept. The part of a name that differs from the others is underlined.
+  function keepAndDelete(files) {
+    const diffs = nameDifferences(files.map((f) => f.basename));
+    const lines = files.map((f, i) => el('div', { className: i ? 'dm-del' : '' }, paint(describe({ file: f }), diffMarks(diffs[i], f.path.length - f.basename.length))));
+    return [el('h5', { textContent: 'Keep' }), lines[0], el('h5', { textContent: 'Delete' }), ...lines.slice(1)];
+  }
+
+  let studios;
+  const studioList = () => (studios ||= gql(Q.studios)
+    .then((d) => d.findStudios.studios)
+    .catch((e) => { studios = null; throw e; }));
 
   // ---- performers, studio and tags, with the fields of the scene edit page ------------------------
   // Set by the page. A portal puts React nodes into a dialog, so they keep the data and the language of Stash.
@@ -227,9 +249,9 @@
   function metaUi(scenes, keepFileId, onReady) {
     const ui = { node: el('div', { className: 'dm-meta' }), meta: undefined, ready: false, dispose: () => {} };
     const done = () => { ui.ready = true; onReady(); };
-    performerList().then((people) => {
+    Promise.all([performerList(), studioList()]).then(([people, studioNames]) => {
       if (!ui.node.isConnected || !setPortals) return;
-      const initial = prefill(scenes, keepFileId, people);
+      const initial = prefill(scenes, keepFileId, people, studioNames);
       const key = `meta-${++portalCount}`;
       const element = window.PluginApi.React.createElement(MetaFields, { initial, onChange: (v) => (ui.meta = v), onReady: () => { ui.meta ||= initial; done(); } });
       setPortals((list) => [...list, { key, node: ui.node, element }]);
@@ -274,13 +296,14 @@
       list.setAttribute('role', 'radiogroup');
       list.setAttribute('aria-label', label);
       const spans = [];
+      const diffs = nameDifferences(rows.map((r) => r.stem ?? r.text));
       const labels = rows.map((r, i) => {
         const input = el('input', { type: 'radio', name: group, checked: i === 0, onchange: () => { set(r.value); labels.forEach((l, j) => l.classList.toggle('dm-opt-sel', j === i)); show(); } });
         const node = el('span', { textContent: r.text });
-        if (r.stem) spans.push({ node, stem: r.stem, rest: r.text.slice(r.stem.length) });
+        spans.push({ node, stem: r.stem ?? r.text, rest: r.stem ? r.text.slice(r.stem.length) : '', diff: diffs[i], plain: !r.stem });
         return el('label', { className: i === 0 ? 'dm-opt-sel' : '' }, input, node);
       });
-      if (spans.length) markNames(spans);
+      markNames(spans);
       labels.forEach((l) => list.append(l));
       return el('div', {}, el('div', { className: 'dm-opt-title', textContent: label }), list);
     };
@@ -346,8 +369,7 @@
 
     close = dialog('Merge into the kept file, delete the rest', [
       auto.manual ? el('p', { className: 'dm-manual', textContent: `Check this group: ${auto.manual}.` }) : '',
-      el('h5', { textContent: 'Keep' }), el('div', { textContent: describe(keeper) }),
-      el('h5', { textContent: 'Delete' }), ...losers.map((c) => el('div', { className: 'dm-del', textContent: describe(c) })),
+      ...keepAndDelete([keeper.file, ...losers.map((c) => c.file)]),
       asked.length ? el('div', {}, el('h5', { textContent: 'Values that differ' }), conflictUi) : '',
       mv.node,
       meta.node,
@@ -431,6 +453,7 @@
       window.addEventListener('beforeunload', keepTab);
       const lines = [];
       const resolved = new Set(); // scene ids of the groups that are done
+      const folders = []; // pruned once at the end: one task per group would flood the job queue
       let current = '';
       // The values of a step are for the log. The line under the bar names the step only.
       const write = (m) => { lines.push(m); step.textContent = `${current}: ${m.replace(/\s*[[{].*$/, '')}`; };
@@ -456,8 +479,8 @@
           show(i);
           current = p.keep.file.basename;
           lines.push(`--- ${i + 1} of ${picks.length}: ${p.keep.file.path}`);
-          if (p.block.scenes.length > 1) await runPlan(buildPlan(p.block.scenes, p.keep, p.drop, []), gql, write, false, streamStatus, window.FileSprites);
-          else await runCleanup(p.keep.scene, p.keep.file.id, gql, write, {}, streamStatus, window.FileSprites);
+          if (p.block.scenes.length > 1) await runPlan(buildPlan(p.block.scenes, p.keep, p.drop, []), gql, write, false, streamStatus, window.FileSprites, folders);
+          else await runCleanup(p.keep.scene, p.keep.file.id, gql, write, {}, streamStatus, window.FileSprites, folders);
           p.block.scenes.forEach((s) => resolved.add(s.id));
         }
         show(picks.length);
@@ -472,6 +495,7 @@
         log.scrollTop = log.scrollHeight;
         auto.text = `Automode stopped after ${bar.value} groups: ${e.message}`;
       } finally {
+        await pruneFolders(folders, gql, write); // also after a stop: the finished groups left their folders
         auto.busy = false;
         auto.scenes.clear();
         hint.hidden = true;
@@ -508,8 +532,7 @@
       }
     };
     close = dialog(`Scene ${scene.id}: keep one file`, [
-      el('h5', { textContent: 'Keep' }), el('div', { textContent: describe({ file: keep }) }),
-      el('h5', { textContent: 'Delete' }), ...scene.files.filter((f) => f.id !== keepFileId).map((f) => el('div', { className: 'dm-del', textContent: describe({ file: f }) })),
+      ...keepAndDelete([keep, ...scene.files.filter((f) => f.id !== keepFileId)]),
       mv.node,
       meta.node,
       el('div', { style: 'margin-top:1rem' }, run, ' ', closeButton(() => close())),
@@ -544,12 +567,42 @@
   // ---- sprites ----
   const spriteUrl = (file) => { const h = fingerprint(file, 'oshash'); return h ? `/scene/${h}_sprite.jpg` : null; };
 
+  // A large copy of a small sprite follows the pointer while it is over the small one.
+  let zoom;
+  let hovered;
+  let pointer = { x: 0, y: 0 };
+  function placeZoom() {
+    const gap = 16;
+    const { offsetWidth: w, offsetHeight: h } = zoom;
+    const left = pointer.x + gap + w > window.innerWidth ? pointer.x - gap - w : pointer.x + gap;
+    zoom.style.left = `${Math.max(0, left)}px`;
+    zoom.style.top = `${Math.max(0, Math.min(pointer.y - h / 2, window.innerHeight - h))}px`;
+  }
+  function hoverZoom(img) {
+    img.addEventListener('mouseenter', (e) => {
+      // A redraw can remove the small sprite under the pointer, and no mouseleave follows.
+      if (!zoom) document.addEventListener('mousemove', () => { if (zoom.isConnected && !hovered?.isConnected) zoom.remove(); });
+      zoom ||= el('img', { className: 'dm-zoom', alt: '', onload: () => placeZoom() });
+      hovered = img;
+      pointer = { x: e.clientX, y: e.clientY };
+      zoom.src = img.src;
+      document.body.append(zoom);
+      placeZoom();
+    });
+    img.addEventListener('mousemove', (e) => { pointer = { x: e.clientX, y: e.clientY }; if (zoom?.isConnected) placeZoom(); });
+    img.addEventListener('mouseleave', () => zoom?.remove());
+  }
+
   // The sprite of one file, or "no sprite" with a button that makes it.
   function spriteCell(scene, file) {
     const url = spriteUrl(file);
     if (!url) return el('span', { textContent: 'no sprite (no oshash)' });
     const box = el('div');
-    const load = (src, why) => box.replaceChildren(el('img', { className: 'dm-sprite', src, loading: 'lazy', alt: `Frames of ${file.basename}`, onerror: () => missing(why) }));
+    const load = (src, why) => {
+      const img = el('img', { className: 'dm-sprite', src, loading: 'lazy', alt: `Frames of ${file.basename}`, onerror: () => missing(why) });
+      hoverZoom(img);
+      box.replaceChildren(img);
+    };
     function missing(why) {
       const make = el('button', { type: 'button', className: 'btn btn-secondary btn-sm', textContent: 'Generate sprite' });
       make.onclick = async () => {
@@ -600,7 +653,8 @@
     const auto = pickKeeper(block.scenes);
     const suggestedId = rating.suggest && !auto.manual ? auto.keeper.file.id : null;
     const reference = files.find((f) => f.id === suggestedId) || files[0];
-    const rows = block.files.map(({ scene, file }) => {
+    const nameDiffs = nameDifferences(files.map((f) => f.basename));
+    const rows = block.files.map(({ scene, file }, index) => {
       const suggested = file.id === suggestedId;
       const keep = el('button', { type: 'button', className: `btn ${suggested ? 'btn-success' : 'btn-secondary'} dm-keep`, textContent: 'Keep' });
       keep.dataset.dmKeep = file.id;
@@ -615,7 +669,7 @@
       const reason = file.missing ? 'not on the disk' : suggested ? `keep: ${auto.trail.join(', ') || 'suggested'}` : differs && canSplit ? 'split: the picture differs' : '';
       const cells = [
         spriteCell(scene, file),
-        el('div', { className: 'dm-name' }, el('div', {}, el('a', { href: `/scenes/${scene.id}`, textContent: file.basename }), file.missing ? missingPill() : ''), el('div', { className: 'scene-path', textContent: file.path }),
+        el('div', { className: 'dm-name' }, el('div', {}, el('a', { href: `/scenes/${scene.id}` }, paint(file.basename, diffMarks(nameDiffs[index]))), file.missing ? missingPill() : ''), el('div', { className: 'scene-path', textContent: file.path }),
           el('div', {}, 'Scene: ', el('a', { href: `/scenes/${scene.id}`, textContent: scene.title || `${scene.id} (no title)` }))),
         fmtDur(file.duration),
         phashCell(file, reference),

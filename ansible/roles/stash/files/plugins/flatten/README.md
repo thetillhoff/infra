@@ -11,7 +11,7 @@ A video moves one level up, and its folder is removed, when all of these apply:
 - The folder name has no `[`, because the words in brackets exist only there.
 - The folder above has no entry with that name.
 
-The move goes through `moveFiles` of Stash, so the scene keeps its tags and sprites. Stash must know the file. A folder that holds only one video after a run shows up again.
+The move goes through `moveFiles` of Stash. Stash moves the file and updates its own record of the path, so the scene keeps its tags, performers and sprites. The page says so. Stash must know the file. A folder that holds only one video after a run shows up again.
 
 ## Empty folders
 

@@ -21,6 +21,10 @@ A missing file is not compared. With only one file on the disk, the label is "On
 | Check: picture differs | a phash distance is more than 4 bits | no |
 | Same video | all other cases | yes |
 
+## Sprites
+
+A small sprite shows large next to the pointer while the pointer is over it.
+
 ## Compare frames
 
 Each row shows the sprite of its file (plugin `file-sprites`, which this plugin requires). "Generate sprite" makes a missing one, and shows why when it cannot. "Compare frames" shows the sprites of a group side by side in a grid. The frames of two files line up only when their lengths are equal.
@@ -41,7 +45,7 @@ Then it checks the target name of a move: when another file of Stash already has
 4. `sceneUpdate` makes the kept file the primary file.
 5. `deleteFiles` deletes the other files from disk.
 6. `moveFiles` renames or moves the kept file, only if you chose it (see below). A failure here does not undo steps 1 to 5. The dialog reports it and does not retry.
-7. Last, also after a failed move, the plugin starts the task of the plugin `empty-folders` with the folders that the delete and the move left. It runs last because the kept file can move into the folder of a deleted file. A failure of the task only shows in the log of the dialog.
+7. Last, also after a failed move, the plugin starts the task of the plugin `empty-folders` with the folders that the delete and the move left. It runs last because the kept file can move into the folder of a deleted file. A failure of the task only shows in the log of the dialog. Automode starts the task once at the end, for all groups, and also after a stop.
 
 ## Resolution rating
 
@@ -61,11 +65,11 @@ Next to the bit rate, a label shows how it compares to the lean limit of the res
 
 ## Name and folder of the kept file
 
-The file name and the scene title of the kept file are always equal afterwards. Both dialogs list every name once: the title of the scenes and the names of the files, shown with the extension of the kept file. The title of the kept scene is selected at the start, else the name of the kept file. The title has no extension. The title is set after the move, so a failed move leaves it as it was. Names and aliases of the performers of Stash are blue and underlined in the name list. A match ignores case and separators, and the parts of a name can come in any order (`James Allie` finds `Allie James`). A different spelling is another name: there is no typo matching. A name of 8 letters or more is also found without any separator, inside other letters (`foofirstnamelastnamebar`). A list shows only when it has more than one option.
+The file name and the scene title of the kept file are always equal afterwards. Both dialogs list every name once: the title of the scenes and the names of the files, shown with the extension of the kept file. The title of the kept scene is selected at the start, else the name of the kept file. The title has no extension. The title is set after the move, so a failed move leaves it as it was. Names and aliases of the performers of Stash are blue and underlined in the name list. A match ignores case and separators, and the parts of a name can come in any order (`James Allie` finds `Allie James`). A different spelling is another name: there is no typo matching. A name of 5 letters or more is also found without any separator at the start or the end of a text (`taliapregnanthdplus` finds `Talia`). A name of 8 letters or more is found anywhere inside other letters (`foofirstnamelastnamebar`). A list shows only when it has more than one option. Where names are alike (at least half of the longer one is shared), the characters that differ from the other names have a wavy orange underline. It shows in the file column, in the Keep and Delete lines and in the lists.
 
 ## Performers, studio and tags
 
-When a window opens, it has the three fields of the scene edit page. Performers start with those of all scenes, plus every performer whose name or alias is in a file name or title. An alias of several performers adds all of them. Tags start with the tags of all scenes. The studio is that of the kept scene, else of another one. The run writes what the fields show. A "Keep" that runs without a window combines the scene values as they are and adds no matched performer. When the files differ in folder, a second list chooses the folder. A line shows the result. Stash rejects a move onto a path that exists. Automode renames nothing.
+When a window opens, it has the three fields of the scene edit page. Performers start with those of all scenes, plus every performer whose name or alias is in a title, a file name or a folder name of any scene of the group. An alias of several performers adds all of them. Tags start with the tags of all scenes. The studio is that of the kept scene, else of another one, else the studio with the longest name or alias found in the same texts. The run writes what the fields show. A "Keep" that runs without a window combines the scene values as they are and adds no matched performer. When the files differ in folder, a second list chooses the folder. A line shows the result. Stash rejects a move onto a path that exists. Automode renames nothing.
 
 ## Phash and oshash
 

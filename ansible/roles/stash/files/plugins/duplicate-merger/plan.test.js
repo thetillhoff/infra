@@ -443,3 +443,14 @@ test('cleanup writes the chosen metadata before the delete', async () => {
   assert.deepEqual(calls[names.indexOf('update')][1], { input: { id: '1', performer_ids: ['p2'], tag_ids: ['t9'], studio_id: 's1' } });
   assert.ok(names.indexOf('update') < names.indexOf('deleteFiles'));
 });
+
+test('with collect, runCleanup starts no empty-folders task and hands over the folders', async () => {
+  const keep = named('11', '/data/dump/b.mp4'), lq = named('10', '/data/structured/a.mp4');
+  const { runCleanup } = require('./plan.js');
+  const scene = sc('1', [lq, keep]);
+  const { gql, calls } = cleanupGql(scene);
+  const collect = [];
+  await runCleanup(scene, '11', gql, () => {}, {}, ok, undefined, collect);
+  assert.equal(calls.filter((c) => c[0] === 'prune').length, 0);
+  assert.deepEqual(collect, ['/data/structured']);
+});

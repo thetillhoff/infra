@@ -247,7 +247,7 @@ test('resolution band: below 720 low, 720 to 1080 ok, above high, by the short s
 
   test('only full names, at word ends, and each place once', () => {
     assert.deepEqual(hit('James and Allie', ['Allie James']), []);
-    assert.deepEqual(hit('annleeds', ['Ann Lee']), []);
+    assert.deepEqual(hit('xannleeds', ['Ann Lee']), []); // inside other letters: only a long name
     assert.deepEqual(hit('Lexy and Al', ['Al', 'Lexy']), ['Lexy']); // a name under four letters is too common
     assert.deepEqual(hit('Allie James', ['Allie James', 'allie james', 'James']), ['Allie James']);
   });
@@ -257,8 +257,8 @@ test('resolution band: below 720 low, 720 to 1080 ok, above high, by the short s
 test('prefill: performers of the scenes and every name or alias match, tags of all scenes once', () => {
   const { prefill } = require('./rank.js');
   const scenes = [
-    { id: '1', title: '', performers: [{ id: 'p9' }], tags: [{ id: 't1' }, { id: 't2' }], studio: null, files: [{ id: '10', basename: 'allie_james_and_lexy.mp4' }] },
-    { id: '2', title: 'Veronica Avluv', performers: [], tags: [{ id: 't2' }], studio: { id: 's2' }, files: [{ id: '20', basename: 'x.mp4' }] },
+    { id: '1', title: '', performers: [{ id: 'p9' }], tags: [{ id: 't1' }, { id: 't2' }], studio: null, files: [{ id: '10', basename: 'allie_james_and_lexy.mp4', path: '/data/allie_james_and_lexy.mp4' }] },
+    { id: '2', title: 'Veronica Avluv', performers: [], tags: [{ id: 't2' }], studio: { id: 's2' }, files: [{ id: '20', basename: 'x.mp4', path: '/data/x.mp4' }] },
   ];
   const people = [
     { id: 'p1', name: 'Allie James', alias_list: [] },
@@ -291,3 +291,34 @@ test('prefill: performers of the scenes and every name or alias match, tags of a
     assert.deepEqual(hit('allie james', ['Allie James', 'AllieJames']), ['allie james']);
   });
 }
+
+test('a name of five letters or more is found at the start or the end of other letters, not inside', () => {
+  const { nameHits } = require('./rank.js');
+  const hit = (text, names) => nameHits(text, names).map(([a, b]) => text.slice(a, b));
+  assert.deepEqual(hit('taliapregnanthdplus', ['Talia']), ['talia']);
+  assert.deepEqual(hit('hdplustalia', ['Talia']), ['talia']);
+  assert.deepEqual(hit('xxtaliaxx', ['Talia']), []);
+  assert.deepEqual(hit('annalise_x', ['Anna']), []); // four letters: still too common
+});
+
+test('prefill: the studio comes from titles, file names and folders when no scene has one', () => {
+  const { prefill } = require('./rank.js');
+  const file = (id, path) => ({ id, path, basename: path.split('/').pop() });
+  const scenes = [{ id: '1', title: '', performers: [], tags: [], studio: null, files: [file('10', '/data/new/x.mp4'), file('11', '/data/Brazzers Exxtra/y.mp4')] }];
+  const studios = [{ id: 's1', name: 'Brazzers', aliases: [] }, { id: 's2', name: 'Brazzers Exxtra', aliases: [] }, { id: 's3', name: 'Other', aliases: [] }];
+  assert.equal(prefill(scenes, '10', [], studios).studioId, 's2'); // the longest name wins
+  scenes[0].studio = { id: 's3' };
+  assert.equal(prefill(scenes, '10', [], studios).studioId, 's3'); // a set studio stays
+  const folder = [{ id: '2', title: '', performers: [], tags: [], studio: null, files: [file('20', '/data/roxy raye [anal]/a.mp4')] }];
+  assert.deepEqual(prefill(folder, '20', [{ id: 'p', name: 'Roxy Raye', alias_list: [] }]).performerIds, ['p']);
+});
+
+test('nameDifferences marks the characters that differ in names that are alike', () => {
+  const { nameDifferences } = require('./rank.js');
+  const a = 'good karma - throated', b = 'good karma - thraoted';
+  const [ra, rb] = nameDifferences([a, b]);
+  assert.deepEqual(ra.map(([s, e]) => a.slice(s, e)), ['o']);
+  assert.deepEqual(rb.map(([s, e]) => b.slice(s, e)), ['a']);
+  assert.deepEqual(nameDifferences(['abc def ghi', 'zzz yyy xxx']), [[], []]); // too little in common
+  assert.deepEqual(nameDifferences(['same', 'same']), [[], []]);
+});

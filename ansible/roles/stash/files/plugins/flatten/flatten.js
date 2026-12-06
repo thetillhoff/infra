@@ -59,7 +59,7 @@
       if (!alive) return;
       const { moves, empty, taken } = found;
       lists.replaceChildren(
-        section('Videos to move one level up', 'The folder only repeats the name of its one file. The folder is removed after the move.', moves,
+        section('Videos to move one level up', 'The folder only repeats the name of its one file. Stash moves the file and updates its record: the scene keeps its tags, performers and sprites. The folder is removed after the move.', moves,
           (p) => { const [name, folder] = parts(p); return el('li', { textContent: name }, el('small', { textContent: `from ${folder}` })); }),
         section('Empty folders to remove', 'No file anywhere inside. A folder directly in the library stays.', empty, (p) => el('li', { textContent: p })),
         section('Left alone: the name is taken', 'The folder above already has a file with this name.', taken, (p) => el('li', { textContent: p })));
