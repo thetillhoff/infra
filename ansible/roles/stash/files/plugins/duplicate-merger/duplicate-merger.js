@@ -100,6 +100,12 @@
   const CODEC_CLASS = { hevc: 'ok', h264: 'high' };
   const codecCell = (f) => (f.video_codec ? el('span', { className: `dm-band dm-fp dm-band-${CODEC_CLASS[f.video_codec] || 'low'}`, textContent: f.video_codec }) : '');
 
+  // 29.97 counts as 30.
+  function fpsCell(f) {
+    const fps = Math.round(f.frame_rate || 0);
+    return fps ? el('span', { className: `dm-band dm-fp dm-band-${fps === 30 ? 'ok' : 'high'}`, textContent: `${fps} fps` }) : '';
+  }
+
   // The phash and the oshash of a file. The colours are those of the bitrate bands.
   const SIM_CLASS = { same: 'ok', close: 'high', similar: 'low', differs: 'very-low' };
   function phashCell(file, reference) {
@@ -484,7 +490,7 @@
         phashCell(file, reference),
         oshashCell(file, files),
         el('span', {}, `${file.width}x${file.height}`, resolutionPill(file)),
-        `${Math.round(file.frame_rate || 0)} fps`,
+        fpsCell(file),
         el('span', {}, `${((file.bit_rate || 0) / 1e6).toFixed(2)} mbps`, bandPill(file)),
         fmtSize(file.size),
         codecCell(file),
