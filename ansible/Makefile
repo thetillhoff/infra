@@ -1,6 +1,7 @@
 # Variables
 PLAYBOOK ?= blackhole.yaml
-ANSIBLE_PLAYBOOK_CMD = ansible-playbook $(PLAYBOOK) -i inventory.yaml
+# TAGS=stash runs only the roles with that tag.
+ANSIBLE_PLAYBOOK_CMD = ansible-playbook $(PLAYBOOK) -i inventory.yaml $(if $(TAGS),--tags $(TAGS))
 # SOPS_AGE_KEY_FILE comes from `eval "$(task configure-env)"` (repo root) — mounted so
 # community.sops can decrypt host_vars. Set it before running the docker-* targets.
 DOCKER_RUN = docker run --rm -it -v $(HOME)/.ssh:/root/.ssh:ro -v $(CURDIR):/app -w /app -v $(SOPS_AGE_KEY_FILE):/age.key:ro -e SOPS_AGE_KEY_FILE=/age.key --privileged ansible
@@ -14,7 +15,7 @@ help: ## Display this help message
 
 ##@ Execution
 
-run: ## Run the ansible playbook
+run: ## Run the ansible playbook (TAGS=stash for Stash only)
 	$(ANSIBLE_PLAYBOOK_CMD) -b
 
 check: ## Dry-run playbook execution

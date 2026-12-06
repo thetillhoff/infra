@@ -12,5 +12,5 @@
     - tailscale
     - docker-debian
     - fileserver-blackhole
-    - stash
+    - { role: stash, tags: [stash] } # alone: make run TAGS=stash
     # - disk-spindown

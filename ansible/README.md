@@ -16,4 +16,4 @@ pipx install --include-deps ansible
 
 ## Run ansible
 
-Check Makefile targets.
+Check Makefile targets. `make run TAGS=stash` deploys only Stash.
