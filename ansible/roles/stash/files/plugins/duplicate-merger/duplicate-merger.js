@@ -604,7 +604,7 @@
       el('div', { className: 'dm-controls' },
         select('Accuracy', 'distance', ACCURACY, true),
         select('Length difference', 'durationDiff', LENGTH, true),
-        el('button', { type: 'button', className: 'btn btn-secondary btn-sm', textContent: 'Automode...', onclick: () => openAutoModal(blocks, () => actions.reload()) })),
+        el('button', { type: 'button', className: 'btn btn-primary', textContent: 'Automode...', onclick: () => openAutoModal(blocks, () => actions.reload()) })),
       phash, note,
       el('div', { className: 'dm-listhead' }, status, select('Groups for each page', 'size', SIZES.map((n) => [n, String(n)]), false)),
       list, pager);
