@@ -35,6 +35,12 @@
     .dm-actions { display: flex; gap: 2.5rem; }
     .dm-actions .btn { width: 5rem; }
     .dm-reason { width: 11rem; }
+    .dm-auto-sum { display: grid; grid-template-columns: max-content max-content; gap: .15rem 1.5rem; }
+    .dm-auto-sum dt { font-weight: normal; }
+    .dm-auto-sum dd { margin: 0; text-align: right; font-weight: bold; }
+    .dm-auto-list { max-height: 55vh; overflow: auto; }
+    .dm-auto-list th { position: sticky; top: 0; background: #30404d; }
+    .dm-auto-list td { word-break: break-word; }
     .dm-files tr.dm-gone { opacity: .5; }
     .dm-files .scene-path { word-break: break-all; }
     .dm-sprite { width: 100px; }
@@ -93,7 +99,7 @@
     const phash = fingerprint(file, 'phash');
     if (!phash) return '-';
     const distance = file === reference ? null : phashDistance(phash, fingerprint(reference, 'phash'));
-    if (file === reference) return el('span', { className: 'dm-band dm-fp dm-band-ok', textContent: `${phash} (reference)`, title: 'The other files of this block are compared with this one' });
+    if (file === reference) return el('span', { className: 'dm-band dm-fp dm-band-ok', textContent: `${phash} (reference)`, title: 'The other files of this group are compared with this one' });
     if (distance === null) return el('span', { className: 'dm-fp', textContent: phash });
     const word = distanceBand(distance);
     const other = fingerprint(reference, 'phash');
@@ -104,7 +110,7 @@
     const oshash = fingerprint(file, 'oshash');
     if (!oshash) return '-';
     const same = files.some((o) => o !== file && fingerprint(o, 'oshash') === oshash);
-    return el('span', { className: `dm-fp${same ? ' dm-band dm-band-ok' : ''}`, textContent: oshash, title: same ? 'Another file of this block has the same oshash (same size, same first and last 64 KiB): almost certainly a byte-identical copy, but the middle of the files is not compared' : 'No other file of this block has this oshash' });
+    return el('span', { className: `dm-fp${same ? ' dm-band dm-band-ok' : ''}`, textContent: oshash, title: same ? 'Another file of this group has the same oshash (same size, same first and last 64 KiB): almost certainly a byte-identical copy, but the middle of the files is not compared' : 'No other file of this group has this oshash' });
   }
 
   // ---- files that are gone from the disk -------------------------------------------------------
@@ -269,40 +275,73 @@
     return autoPicks(blocks);
   }
 
+  // A file as name, then folder: the name is what a person compares.
+  const autoFile = (f, ...more) => el('div', { className: 'dm-auto-file' }, el('b', { textContent: f.basename }), el('div', { className: 'dm-badge', textContent: [dirOf(f.path), ...more].join(' - ') }));
+
+  function autoTable(picks) {
+    const rows = picks.map((p) => {
+      const file = p.keep.file;
+      const scenes = p.block.scenes.length;
+      return el('tr', {},
+        el('td', {}, el('a', { href: `/scenes/${p.keep.scene.id}`, target: '_blank', textContent: p.keep.scene.title || `Scene ${p.keep.scene.id}` }),
+          el('div', { className: 'dm-badge', textContent: scenes > 1 ? `${scenes} scenes become 1` : '1 scene' })),
+        el('td', {}, autoFile(file, `${file.width}x${file.height}`, fmtSize(file.size))),
+        el('td', {}, p.drop.map((c) => autoFile(c.file))));
+    });
+    const region = scrollRegion('Groups that automode resolves', el('table', { className: 'table table-striped dm-files' },
+      el('thead', {}, el('tr', {}, ['Scene', 'File that stays', 'Records removed (file is missing)'].map((t) => el('th', { scope: 'col', textContent: t })))),
+      el('tbody', {}, rows)));
+    region.classList.add('dm-auto-list');
+    return region;
+  }
+
   async function openAutoModal(blocks, done) {
-    const summary = el('p', { textContent: 'Checking which files exist...' });
-    summary.setAttribute('role', 'status');
+    const status = el('p', { textContent: 'Checking which files exist...' });
+    status.setAttribute('role', 'status');
+    const summary = el('dl', { className: 'dm-auto-sum' });
     const rows = el('div');
     const log = el('pre', { textContent: '' });
-    const run = el('button', { className: 'btn btn-danger', textContent: 'Run', disabled: true });
+    const run = el('button', { type: 'button', className: 'btn btn-danger', textContent: 'Remove records', disabled: true });
     let close = () => {};
     let ran = false;
-    close = dialog('Automode: keep the only file that exists', [summary, rows,
-      el('div', { style: 'margin-top:1rem' }, run, ' ', closeButton(() => { close(); if (ran) done(); })), log], true);
+    close = dialog('Automode: keep the only file that exists', [status, summary,
+      el('div', { style: 'margin:.5rem 0' }, run, ' ', closeButton(() => { close(); if (ran) done(); })), log, rows], true);
+    log.hidden = true;
     let listed;
-    try { listed = await freshPicks(blocks); } catch (e) { summary.textContent = `Failed to check the files: ${e.message}`; return; }
-    const count = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
-    summary.textContent = listed.length
-      ? `${count(listed.length, 'block')}, ${count(listed.reduce((n, p) => n + p.block.scenes.length, 0), 'scene')}: ${count(listed.reduce((n, p) => n + p.drop.length, 0), 'record')} of missing files will be removed.`
-      : 'No block has exactly one file on the disk.';
-    rows.replaceChildren(...listed.map((p) => el('div', { style: 'margin-bottom:.5rem' },
-      el('div', { textContent: `Keep ${p.keep.file.path}` }), ...p.drop.map((c) => el('div', { className: 'dm-del', textContent: `Remove ${c.file.path}` })))));
-    run.disabled = !listed.length;
+    try { listed = await freshPicks(blocks); } catch (e) { status.textContent = `Failed to check the files: ${e.message}`; return; }
+    if (!listed.length) { status.textContent = 'No group has exactly one file on the disk. There is nothing to do.'; return; }
+    const sum = (of) => listed.reduce((n, p) => n + of(p), 0);
+    const records = sum((p) => p.drop.length);
+    status.textContent = 'In each group below, only one file is still on the disk. No video file gets deleted.';
+    summary.replaceChildren(...[
+      ['Groups resolved', listed.length],
+      ['Records of missing files removed', records],
+      ['Scenes merged into another scene', sum((p) => p.block.scenes.length - 1)],
+    ].flatMap(([term, value]) => [el('dt', { textContent: term }), el('dd', { textContent: String(value) })]));
+    rows.replaceChildren(autoTable(listed));
+    run.textContent = `Remove ${records} ${records === 1 ? 'record' : 'records'}`;
+    run.disabled = false;
     run.onclick = async () => {
       run.disabled = true;
       ran = true;
-      const write = (m) => (log.textContent += m + '\n');
+      log.hidden = false;
+      const write = (m) => { log.textContent += m + '\n'; log.scrollTop = log.scrollHeight; };
       try {
+        status.textContent = 'Checking the disk again...';
         const keys = new Set(listed.map(pickKey));
         // Only what the list showed and what is still true now.
         const picks = (await freshPicks(blocks)).filter((p) => keys.has(pickKey(p)));
         for (const [i, p] of picks.entries()) {
+          status.textContent = `Working on group ${i + 1} of ${picks.length}...`;
           write(`--- ${i + 1} of ${picks.length}: ${p.keep.file.path}`);
           if (p.block.scenes.length > 1) await runPlan(buildPlan(p.block.scenes, p.keep, p.drop, []), gql, write, false, streamStatus, window.FileSprites);
           else await runCleanup(p.keep.scene, p.keep.file.id, gql, write, {}, streamStatus, window.FileSprites);
         }
-        write(`Finished: ${picks.length} of ${listed.length} blocks.`);
-      } catch (e) { write(`ERROR, automode stopped: ${e.message}`); }
+        status.textContent = `Finished: ${picks.length} of ${listed.length} groups.`;
+      } catch (e) {
+        status.textContent = `Automode stopped: ${e.message}`;
+        write(`ERROR: ${e.message}`);
+      }
     };
   }
 
@@ -495,7 +534,7 @@
       params.page = clampPage(params.page, blocks.length, params.size);
       const pages = Math.max(1, Math.ceil(blocks.length / params.size));
       const shown = blocks.slice((params.page - 1) * params.size, params.page * params.size);
-      status.textContent = blocks.length ? `${blocks.length} ${blocks.length === 1 ? 'block' : 'blocks'}, largest first` : 'No duplicates with these settings.';
+      status.textContent = blocks.length ? `${blocks.length} ${blocks.length === 1 ? 'group' : 'groups'}, largest first` : 'No duplicates with these settings.';
       list.replaceChildren(...shown.map((b) => blockNode(b, actions)));
       const turn = (step, text) => el('button', { type: 'button', className: 'btn btn-secondary btn-sm', textContent: text, disabled: params.page + step < 1 || params.page + step > pages, onclick: () => { params.page += step; saveUrl(); draw(); window.scrollTo(0, 0); } });
       pager.replaceChildren(...(pages > 1 ? [turn(-1, 'Previous page'), el('span', { textContent: `Page ${params.page} of ${pages}` }), turn(1, 'Next page')] : []));
@@ -552,7 +591,7 @@
       el('div', { className: 'dm-controls' },
         select('Accuracy', 'distance', ACCURACY, true),
         select('Length difference', 'durationDiff', LENGTH, true),
-        select('Blocks for each page', 'size', SIZES.map((n) => [n, String(n)]), false),
+        select('Groups for each page', 'size', SIZES.map((n) => [n, String(n)]), false),
         el('button', { type: 'button', className: 'btn btn-secondary btn-sm', textContent: 'Automode...', onclick: () => openAutoModal(blocks, () => actions.reload()) })),
       phash, note, status, list, pager);
     page.setAttribute('role', 'main'); // Stash has no main landmark

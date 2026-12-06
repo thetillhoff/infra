@@ -1,14 +1,14 @@
 # Duplicate Merger
 
-The page `/duplicates` (Settings, Tools, "Scene Tools", button "Duplicates") lists every video that has more than one file. One block is one video, one row is one file. The files can be in one scene or in several scenes.
+The page `/duplicates` (Settings, Tools, "Scene Tools", button "Duplicates") lists every video that has more than one file. One group is one video, one row is one file. The files can be in one scene or in several scenes.
 
-A block comes from the duplicate query of Stash (`findDuplicateScenes`) and from each scene with several files. Blocks that share a scene become one. The largest total size comes first, so the work that frees the most space is done first. The controls are those of the native Duplicate Checker (accuracy, length difference, page size), with its defaults. The URL holds them.
+A group comes from the duplicate query of Stash (`findDuplicateScenes`) and from each scene with several files. Groups that share a scene become one. The largest total size comes first, so the work that frees the most space is done first. The controls are those of the native Duplicate Checker (accuracy, length difference, page size), with its defaults. The URL holds them.
 
-Each row has a "Keep" button. In a block of one scene, it makes the file primary and deletes the others. In a block of several scenes, it also combines the metadata and merges the scenes. Both open a dialog that lists the file to keep and the files to delete. **"Keep" deletes every other file of the block.** When a run fails after the merge, the dialog keeps its log and the page loads the list again.
+Each row has a "Keep" button. In a group of one scene, it makes the file primary and deletes the others. In a group of several scenes, it also combines the metadata and merges the scenes. Both open a dialog that lists the file to keep and the files to delete. **"Keep" deletes every other file of the group.** When a run fails after the merge, the dialog keeps its log and the page loads the list again.
 
 ## Verdicts
 
-Each condition applies to all files of the block, because Stash chains matches (A like B, B like C). The first match wins.
+Each condition applies to all files of the group, because Stash chains matches (A like B, B like C). The first match wins.
 
 | Verdict | Condition | Green suggestion |
 | --- | --- | --- |
@@ -20,7 +20,7 @@ Each condition applies to all files of the block, because Stash chains matches (
 
 ## Compare frames
 
-Each row shows the sprite of its file (plugin `file-sprites`, which this plugin requires). "Generate sprite" makes a missing one, and shows why when it cannot. "Compare frames" shows the sprites of a block side by side in a grid. The frames of two files line up only when their lengths are equal.
+Each row shows the sprite of its file (plugin `file-sprites`, which this plugin requires). "Generate sprite" makes a missing one, and shows why when it cannot. "Compare frames" shows the sprites of a group side by side in a grid. The frames of two files line up only when their lengths are equal.
 
 A merge keeps the sprites. A delete removes the sprites of the deleted files only, if no other file has the same oshash (`file-sprites`).
 
@@ -60,8 +60,8 @@ The file name and the scene title of the kept file are always equal afterwards. 
 
 Stash makes the phash from a montage of frames, so the phash strings of the same video are equal or differ in a few digits.
 
-- Phash: the number in brackets is the distance in bits to the reference file of the block (the suggested file, else the first). The digits that differ from it are underlined. The reference itself is green and says "(reference)". Green: 0. Light blue: up to 4. Pale amber: up to 8. Amber: more. These steps are the accuracy levels of Stash.
-- Oshash: green when another file of the block has the same oshash. The oshash covers the file size and only the first and the last 64 KiB, so a match is almost certainly a byte-identical copy and not a proof.
+- Phash: the number in brackets is the distance in bits to the reference file of the group (the suggested file, else the first). The digits that differ from it are underlined. The reference itself is green and says "(reference)". Green: 0. Light blue: up to 4. Pale amber: up to 8. Amber: more. These steps are the accuracy levels of Stash.
+- Oshash: green when another file of the group has the same oshash. The oshash covers the file size and only the first and the last 64 KiB, so a match is almost certainly a byte-identical copy and not a proof.
 
 A file without a phash shows "-".
 
@@ -77,7 +77,7 @@ The new scene has no metadata. Tags, performers and the rating stay on the old s
 
 ## Automode
 
-"Automode..." resolves the blocks where exactly one file is on the disk. It keeps that file and removes the records of the others. It first lists what it will do, over all pages, and looks at the disk again before it runs. It leaves a block whose scenes differ in picture or in a value such as the title. The first error stops it.
+"Automode..." resolves the groups where exactly one file is on the disk. It keeps that file and removes the records of the others. It first shows the totals and each group, over all pages, and looks at the disk again before it runs. It leaves a group whose scenes differ in picture or in a value such as the title. The first error stops it.
 
 ## Files missing on disk
 
@@ -102,7 +102,7 @@ Rules run in order. Each rule keeps the best files and the next rule decides bet
 1. A file that exists on the disk (see "Files missing on disk").
 2. The longer file (2 seconds tolerance, same as `video`).
 3. A file with audio.
-4. The higher short side. A group with both a 720p and a 1080p file needs a choice: no file is suggested, and each row has a plain "Keep this" button. A file with a short side above 1080 loses to a file at or under 1080 (the copy that `video shrink` made). If every file is above 1080, no file is suggested.
+4. The higher short side. A group with both a 720p and a 1080p file needs a choice: no file is suggested, and each row has a plain "Keep" button. A file with a short side above 1080 loses to a file at or under 1080 (the copy that `video shrink` made). If every file is above 1080, no file is suggested.
 5. The higher frame rate, counted up to 30 fps (same cap as `video shrink`).
 6. The better bit rate rating, counted up to the bottom of the "ok" band: 2.5 times the lean limit of `video` (350 kb/s at 720p, scaled by pixel count), after the codec factor. A file rated "low" never beats a file rated "ok" because it is smaller.
 7. The smaller file.
@@ -110,7 +110,7 @@ Rules run in order. Each rule keeps the best files and the next rule decides bet
 
 ## Metadata
 
-- Tags, URLs, galleries, stash IDs and groups of all scenes are combined.
+- Tags, URLs, galleries, stash IDs and Stash groups (movies) of all scenes are combined.
 - Performers are combined. The dialog shows when they differ.
 - When two scenes have a different title, code, details, director, date, rating or studio, the dialog asks which value to keep. A value that only one scene has is copied.
 
@@ -118,7 +118,7 @@ Rules run in order. Each rule keeps the best files and the next rule decides bet
 
 - `rank.js`: the rules and the conflict check, no network.
 - `plan.js`: the steps and the GraphQL queries.
-- `groups.js`: the blocks, the verdicts and the URL parameters.
+- `groups.js`: the groups, the verdicts and the URL parameters.
 - `duplicate-merger.js`: the page.
 - `*.test.js`: run with `node --test`.
 - `bitrate-histogram.js`: read-only. Shows how the bitrates of a library compare to the lean limit, per codec. Run it with `STASH_URL=... STASH_API_KEY=... node bitrate-histogram.js`.
