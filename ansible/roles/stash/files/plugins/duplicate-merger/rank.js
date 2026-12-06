@@ -136,6 +136,40 @@
     return [...new Set(scenes.flatMap((s) => idsOf(s[field])))];
   }
 
+  // ---- performer names in a text ------------------------------------------------------------------
+  const MIN_NAME = 4; // a shorter name is a common part of other words
+  const MIN_FUZZY = 5; // letters a word needs before one typo counts as the same word
+  const wordsOf = (text) => [...text.matchAll(/[\p{L}\p{N}]+/gu)].map((m) => ({ word: m[0].toLowerCase(), start: m.index, end: m.index + m[0].length }));
+  // At most one letter added, removed or changed.
+  function oneTypo(a, b) {
+    if (Math.abs(a.length - b.length) > 1) return false;
+    let i = 0;
+    while (i < a.length && a[i] === b[i]) i += 1;
+    const skipA = a.length >= b.length ? 1 : 0;
+    const skipB = b.length >= a.length ? 1 : 0;
+    return a.slice(i + skipA) === b.slice(i + skipB);
+  }
+  const sameWord = (a, b) => a === b || (Math.min(a.length, b.length) >= MIN_FUZZY - 1 && b.length >= MIN_FUZZY && oneTypo(a, b));
+
+  // The [start, end) ranges of the names in the text, without overlaps. A name matches as a whole:
+  // its words in order with any separator, or written as one word.
+  function nameHits(text, names) {
+    const words = wordsOf(text);
+    const found = [];
+    for (const name of names) {
+      const parts = wordsOf(name).map((w) => w.word);
+      const joined = parts.join('');
+      if (joined.length < MIN_NAME) continue;
+      words.forEach((w, i) => {
+        const run = words.slice(i, i + parts.length);
+        if (run.length === parts.length && parts.every((part, k) => sameWord(run[k].word, part))) found.push([w.start, run[run.length - 1].end]);
+        else if (parts.length > 1 && w.word === joined) found.push([w.start, w.end]);
+      });
+    }
+    // The longest match wins where two overlap.
+    return found.sort((a, b) => (b[1] - b[0]) - (a[1] - a[0])).reduce((kept, r) => (kept.some((k) => r[0] < k[1] && k[0] < r[1]) ? kept : [...kept, r]), []).sort((a, b) => a[0] - b[0]);
+  }
+
   // ---- how alike two files are ----------------------------------------------------
   const fingerprint = (file, type) => (file.fingerprints || []).find((x) => x.type === type)?.value ?? null;
 
@@ -156,7 +190,7 @@
   const totalSize = (scenes) => scenes.reduce((n, s) => n + (s.files || []).reduce((m, f) => m + (f.size || 0), 0), 0);
   const sortBySize = (list, sizeOf) => list.map((x, i) => ({ x, i, size: sizeOf(x) })).sort((a, b) => b.size - a.size || a.i - b.i).map((e) => e.x);
 
-  const api = { totalSize, sortBySize, phashDistance, distanceBand, fingerprint, pickKeeper, findConflicts, unionIds, targetSide, shortSide, resolutionBand, leanBps, bitrateRatio, bitrateBand, bandWithoutCodec, BANDS };
+  const api = { nameHits, totalSize, sortBySize, phashDistance, distanceBand, fingerprint, pickKeeper, findConflicts, unionIds, targetSide, shortSide, resolutionBand, leanBps, bitrateRatio, bitrateBand, bandWithoutCodec, BANDS };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.DupRank = api;
 })(typeof window !== 'undefined' ? window : globalThis);

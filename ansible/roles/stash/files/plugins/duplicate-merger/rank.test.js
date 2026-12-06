@@ -220,3 +220,28 @@ test('resolution band: below 720 low, 720 to 1080 ok, above high, by the short s
   assert.equal(band(2560, 1440), 'high');
   assert.equal(band(0, 0), null);
 });
+
+// ---- performer names in a file name or title ----
+{
+  const { nameHits } = require('./rank.js');
+  const hit = (text, names) => nameHits(text, names).map(([a, b]) => text.slice(a, b));
+
+  test('a performer name is found whatever the case and the separators are', () => {
+    for (const text of ['x Allie James y', 'x_allie_james_480p', 'x.ALLIE.JAMES.y', 'x alliejames y', 'allie - james']) assert.equal(hit(text, ['Allie James']).length, 1, text);
+    assert.deepEqual(hit('x_allie_james_480p', ['Allie James']), ['allie_james']);
+  });
+
+  test('one typo is allowed in a word of five letters or more', () => {
+    assert.deepEqual(hit('Veronica Avlov gets it', ['Veronica Avluv']), ['Veronica Avlov']);
+    assert.deepEqual(hit('veronic avluv', ['Veronica Avluv']), ['veronic avluv']);
+    assert.deepEqual(hit('allie janes', ['Allie James']), ['allie janes']);
+    assert.deepEqual(hit('Roy Reyes', ['Roy Raye']), []); // short words must be equal
+  });
+
+  test('only full names, at word ends, and each place once', () => {
+    assert.deepEqual(hit('James and Allie', ['Allie James']), []);
+    assert.deepEqual(hit('annleeds', ['Ann Lee']), []);
+    assert.deepEqual(hit('Lexy and Al', ['Al', 'Lexy']), ['Lexy']); // a name under four letters is too common
+    assert.deepEqual(hit('Allie James', ['Allie James', 'allie james', 'James']), ['Allie James']);
+  });
+}

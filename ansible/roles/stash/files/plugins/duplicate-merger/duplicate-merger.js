@@ -3,7 +3,7 @@
 (function () {
   'use strict';
 
-  const { pickKeeper, findConflicts, resolutionBand, bitrateBand, bandWithoutCodec, bitrateRatio, phashDistance, distanceBand, fingerprint, totalSize } = window.DupRank;
+  const { nameHits, pickKeeper, findConflicts, resolutionBand, bitrateBand, bandWithoutCodec, bitrateRatio, phashDistance, distanceBand, fingerprint, totalSize } = window.DupRank;
   const { buildBlocks, autoPicks, verdict, pageParams, clampPage } = window.DupGroups;
   const { Q, buildPlan, runPlan, runCleanup, runSplit, moveInput, targetTaken, markMissing, nameOptions } = window.DupPlan;
   const PAGE_PATH = '/duplicates';
@@ -76,6 +76,7 @@
     .dm-opts { margin: .25rem 0 .75rem; }
     .dm-opts label { display: flex; gap: .6rem; align-items: baseline; margin: 0; padding: .2rem .5rem; border-radius: 3px; cursor: pointer; font-family: SFMono-Regular, Menlo, Consolas, monospace; word-break: break-all; }
     .dm-opts label:hover { background: rgba(255, 255, 255, .08); }
+    .dm-artist { background: none; padding: 0; color: #8ec5f0; text-decoration: underline; }
     .dm-opts label.dm-opt-sel { background: rgba(19, 124, 189, .4); }
     .dm-opt-title { margin-top: .5rem; }
     .dm-modal.dm-wide { max-width: 95vw; }
@@ -178,6 +179,24 @@
   }
   const closeButton = (close) => el('button', { type: 'button', className: 'btn btn-secondary', textContent: 'Close', onclick: () => close() });
 
+  // ---- performer names, to highlight in the name list --------------------------------------------
+  let performers; // read once for each load of the page
+  const performerNames = () => (performers ||= gql(Q.performers)
+    .then((d) => d.findPerformers.performers.flatMap((p) => [p.name, ...(p.alias_list || [])]))
+    .catch((e) => { performers = null; console.error('duplicate-merger: the performers could not be read', e); return []; }));
+  async function markNames(spans) {
+    const names = await performerNames();
+    for (const { node, stem, rest } of spans) {
+      let at = 0;
+      const parts = nameHits(stem, names).flatMap(([from, to]) => {
+        const before = stem.slice(at, from);
+        at = to;
+        return [before, el('mark', { className: 'dm-artist', textContent: stem.slice(from, to), title: 'A performer of Stash' })];
+      });
+      node.replaceChildren(...parts, stem.slice(at) + rest);
+    }
+  }
+
   // ---- name and folder of the kept file: both can come from any other file of the group ---------
   const dirOf = (p) => p.slice(0, p.lastIndexOf('/'));
   const stemOf = (b) => b.replace(/\.[^.]*$/, '');
@@ -210,17 +229,21 @@
       const list = el('div', { className: 'dm-opts' });
       list.setAttribute('role', 'radiogroup');
       list.setAttribute('aria-label', label);
+      const spans = [];
       const labels = rows.map((r, i) => {
         const input = el('input', { type: 'radio', name: group, checked: i === 0, onchange: () => { set(r.value); labels.forEach((l, j) => l.classList.toggle('dm-opt-sel', j === i)); show(); } });
-        return el('label', { className: i === 0 ? 'dm-opt-sel' : '' }, input, el('span', { textContent: r.text }));
+        const node = el('span', { textContent: r.text });
+        if (r.stem) spans.push({ node, stem: r.stem, rest: r.text.slice(r.stem.length) });
+        return el('label', { className: i === 0 ? 'dm-opt-sel' : '' }, input, node);
       });
+      if (spans.length) markNames(spans);
       labels.forEach((l) => list.append(l));
       return el('div', {}, el('div', { className: 'dm-opt-title', textContent: label }), list);
     };
     show();
     const asks = names.length > 1 || dirs.length > 0;
     return { choice, asks, node: el('div', {}, asks ? el('h5', { textContent: 'Name and folder of the kept file' }) : '',
-      names.length > 1 ? pick('File name and scene title', names.map((o) => ({ value: o, text: `${o.stem}${keepExt}  (${o.from})` })), (o) => Object.assign(choice, { title: o.stem, nameFrom: named(o).nameFrom })) : '',
+      names.length > 1 ? pick('File name and scene title', names.map((o) => ({ value: o, stem: o.stem, text: `${o.stem}${keepExt}  (${o.from})` })), (o) => Object.assign(choice, { title: o.stem, nameFrom: named(o).nameFrom })) : '',
       dirs.length ? pick('Folder', [{ value: undefined, text: dirOf(keep.path) }, ...dirs.map((f) => ({ value: f, text: dirOf(f.path) }))], (f) => (choice.folderFrom = f)) : '',
       preview, warn) };
   }

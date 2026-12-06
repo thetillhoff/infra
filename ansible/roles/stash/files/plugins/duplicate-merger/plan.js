@@ -26,6 +26,7 @@
     move: `mutation ($input: MoveFilesInput!) { moveFiles(input: $input) }`,
     create: `mutation ($input: SceneCreateInput!) { sceneCreate(input: $input) { id } }`,
     assign: `mutation ($input: AssignSceneFileInput!) { sceneAssignFile(input: $input) }`,
+    performers: `query { findPerformers(filter: { per_page: -1 }) { performers { name alias_list } } }`,
     fileAt: `query ($path: String) { findFile(path: $path) { id path } }`,
     prune: `mutation ($d: String, $folders: Map) { runPluginTask(plugin_id: "empty-folders", task_name: "Remove empty folders", description: $d, args_map: { folders: $folders }) }`,
   };
