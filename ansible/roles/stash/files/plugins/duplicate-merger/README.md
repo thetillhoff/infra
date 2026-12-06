@@ -4,7 +4,9 @@ The page `/duplicates` (Settings, Tools, "Scene Tools", button "Duplicates") lis
 
 A group comes from the duplicate query of Stash (`findDuplicateScenes`) and from each scene with several files. Groups that share a scene become one. The largest total size comes first, so the work that frees the most space is done first. The controls are those of the native Duplicate Checker (accuracy, length difference, page size), with its defaults. The page size sits above the list, on the right. The URL holds them.
 
-Each row has a "Keep" button. In a group of one scene, it makes the file primary and deletes the others. In a group of several scenes, it also combines the metadata and merges the scenes. Both open a dialog that lists the file to keep and the files to delete. **"Keep" deletes every other file of the group.** When a run fails after the merge, the dialog keeps its log and the page loads the list again.
+Each row has a "Keep" button. In a group of one scene, it makes the file primary and deletes the others. In a group of several scenes, it also combines the metadata and merges the scenes. Both open a dialog that lists the file to keep and the files to delete.
+
+**Without a choice, "Keep" deletes at once.** The run starts with no further click when all of these apply: only one name, only one folder, no scene value that differs, and a suggestion for the group ("Identical copy" or "Same video", and no 720p/1080p choice). **"Keep" deletes every other file of the group.** When a run fails after the merge, the dialog keeps its log and the page loads the list again.
 
 ## Verdicts
 
@@ -58,7 +60,7 @@ Next to the bit rate, a label shows how it compares to the lean limit of the res
 
 ## Name and folder of the kept file
 
-The file name and the scene title of the kept file are always equal afterwards. Both dialogs list every name once: the title of the scenes and the names of the files, shown with the extension of the kept file. The title of the kept scene is selected at the start, else the name of the kept file. The title has no extension. The title is set after the move, so a failed move leaves it as it was. When the files differ in folder, a second list chooses the folder. A line shows the result. Stash rejects a move onto a path that exists. Automode renames nothing.
+The file name and the scene title of the kept file are always equal afterwards. Both dialogs list every name once: the title of the scenes and the names of the files, shown with the extension of the kept file. The title of the kept scene is selected at the start, else the name of the kept file. The title has no extension. The title is set after the move, so a failed move leaves it as it was. A list shows only when it has more than one option. When the files differ in folder, a second list chooses the folder. A line shows the result. Stash rejects a move onto a path that exists. Automode renames nothing.
 
 ## Phash and oshash
 

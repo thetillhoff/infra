@@ -215,14 +215,16 @@
       return el('div', {}, el('div', { className: 'dm-opt-title', textContent: label }), list);
     };
     show();
-    return { choice, node: el('div', {}, el('h5', { textContent: 'Name and folder of the kept file' }),
-      pick('File name and scene title', names.map((o) => ({ value: o, text: `${o.stem}${keepExt}  (${o.from})` })), (o) => Object.assign(choice, { title: o.stem, nameFrom: named(o).nameFrom })),
+    const asks = names.length > 1 || dirs.length > 0;
+    return { choice, asks, node: el('div', {}, asks ? el('h5', { textContent: 'Name and folder of the kept file' }) : '',
+      names.length > 1 ? pick('File name and scene title', names.map((o) => ({ value: o, text: `${o.stem}${keepExt}  (${o.from})` })), (o) => Object.assign(choice, { title: o.stem, nameFrom: named(o).nameFrom })) : '',
       dirs.length ? pick('Folder', [{ value: undefined, text: dirOf(keep.path) }, ...dirs.map((f) => ({ value: f, text: dirOf(f.path) }))], (f) => (choice.folderFrom = f)) : '',
       preview, warn) };
   }
 
   // ---- confirm dialog -------------------------------------------------------------------------
-  function openModal(scenes, keepFileId, done, stale) {
+  // `sure`: the page says it is the same video, so a run without a choice starts at once.
+  function openModal(scenes, keepFileId, sure, done, stale) {
     const auto = pickKeeper(scenes);
     const all = scenes.flatMap((scene) => scene.files.map((file) => ({ scene, file })));
     const keeper = all.find((c) => c.file.id === keepFileId);
@@ -250,7 +252,7 @@
     });
 
     run.onclick = async () => {
-      run.disabled = true;
+      run.hidden = true; // a late check of the target name must not allow a second run
       log.textContent = '';
       try {
         const plan = buildPlan(scenes, keeper, losers, conflicts, choices, mv.choice);
@@ -263,7 +265,7 @@
         else if (e.merged) {
           log.textContent += 'The scenes are merged already. The list is loaded again: start from there.\n';
           stale();
-        } else refresh(); // nothing was merged or deleted, so the run can be repeated
+        } else { run.hidden = false; refresh(); } // nothing was merged or deleted, so the run can be repeated
       }
     };
 
@@ -276,6 +278,7 @@
       needReview ? el('label', {}, review, ' I checked the choices above') : '',
       el('div', { style: 'margin-top:1rem' }, run, ' ', closeButton(() => close())),
       log]);
+    if (sure && !mv.asks && !conflicts.length) run.onclick();
   }
 
   // ---- automode -------------------------------------------------------------------------------
@@ -362,7 +365,7 @@
   const fmtSize = (b) => (b >= 2 ** 30 ? `${(b / 2 ** 30).toFixed(1)} GiB` : b >= 2 ** 20 ? `${(b / 2 ** 20).toFixed(0)} MiB` : `${Math.round(b / 1024)} KiB`);
   const fmtDur = (s) => `${Math.floor((s || 0) / 60)}:${String(Math.round((s || 0) % 60)).padStart(2, '0')}`;
 
-  function openCleanupModal(scene, keepFileId, done) {
+  function openCleanupModal(scene, keepFileId, sure, done) {
     const keep = scene.files.find((f) => f.id === keepFileId);
     const log = el('pre', { textContent: '' });
     let blocked = false;
@@ -370,14 +373,14 @@
     const run = el('button', { className: 'btn btn-danger', textContent: 'Delete the others' });
     const mv = moveUi(keep, scene.files.filter((f) => f.id !== keepFileId), [scene], (b) => { blocked = b; run.disabled = b; });
     run.onclick = async () => {
-      run.disabled = true;
+      run.hidden = true;
       try {
         await runCleanup(scene, keepFileId, gql, (m) => (log.textContent += m + '\n'), mv.choice, streamStatus, window.FileSprites);
         close();
         done();
       } catch (e) {
         log.textContent += `ERROR: ${e.message}\n`;
-        if (!e.partial) run.disabled = blocked;
+        if (!e.partial) { run.hidden = false; run.disabled = blocked; }
       }
     };
     close = dialog(`Scene ${scene.id}: keep one file`, [
@@ -386,6 +389,7 @@
       mv.node,
       el('div', { style: 'margin-top:1rem' }, run, ' ', closeButton(() => close())),
       log]);
+    if (sure && !mv.asks) run.onclick();
   }
 
   function openSplitModal(scene, chosenFiles, done) {
@@ -475,7 +479,8 @@
       const keep = el('button', { type: 'button', className: `btn ${suggested ? 'btn-success' : 'btn-secondary'} dm-keep`, textContent: 'Keep' });
       keep.dataset.dmKeep = file.id;
       if (file.missing) { keep.disabled = true; keep.title = 'This file is not on the disk'; }
-      keep.onclick = () => (block.scenes.length > 1 ? openModal(block.scenes, file.id, () => actions.resolved(block), () => actions.reload('A merge was done, but not the whole run. Check that video.')) : openCleanupModal(scene, file.id, () => actions.resolved(block)));
+      const sure = rating.suggest && !auto.manual;
+      keep.onclick = () => (block.scenes.length > 1 ? openModal(block.scenes, file.id, sure, () => actions.resolved(block), () => actions.reload('A merge was done, but not the whole run. Check that video.')) : openCleanupModal(scene, file.id, sure, () => actions.resolved(block)));
       // Split is for a file that shows another picture. It needs a second file that stays in the scene.
       const differs = file !== reference && phashDistance(fingerprint(file, 'phash'), fingerprint(reference, 'phash')) > SPLIT_ABOVE;
       const canSplit = scene.files.length > 1;
