@@ -134,3 +134,14 @@ test('planRules: a bad pattern gives an error, files that do not change are left
   const { plan } = N.planRules(ss, [{ p: '\\d', r: '' }]);
   assert.deepEqual(plan.map((p) => p.problem), ['two files get this name', 'two files get this name']);
 });
+
+test('a name with two spaces is valid, and stays equal to its title', () => {
+  const { planRename, compile, mismatches, validStem } = require('./names.js');
+  const scenes = [{ id: '1', title: '', files: [{ id: '10', basename: 'Moore _ Gang.mp4', path: '/d/Moore _ Gang.mp4' }] }];
+  const re = compile('_ ', false).re;
+  const plan = planRename([{ scene: scenes[0], file: scenes[0].files[0], stem: 'Moore _ Gang', ranges: [] }], re, ' ', scenes);
+  assert.equal(plan[0].problem, null);
+  assert.equal(plan[0].newStem, 'Moore  Gang');
+  assert.deepEqual(mismatches([{ id: '1', title: 'Moore  Gang', files: [{ id: '10', basename: 'Moore  Gang.mp4', path: '/d/x' }] }]), []);
+  for (const bad of ['', 'a ', 'a.', 'a/b', 'a?', '  ']) assert.equal(validStem(bad), false, bad);
+});

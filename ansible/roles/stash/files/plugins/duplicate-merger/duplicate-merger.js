@@ -5,7 +5,7 @@
 
   const { pickKeeper, findConflicts, resolutionBand, bitrateBand, bandWithoutCodec, bitrateRatio, phashDistance, distanceBand, fingerprint, totalSize } = window.DupRank;
   const { buildBlocks, autoPicks, verdict, pageParams, clampPage } = window.DupGroups;
-  const { Q, buildPlan, runPlan, runCleanup, runSplit, moveInput, targetTaken, markMissing } = window.DupPlan;
+  const { Q, buildPlan, runPlan, runCleanup, runSplit, moveInput, targetTaken, markMissing, nameOptions } = window.DupPlan;
   const PAGE_PATH = '/duplicates';
   const el = (tag, props = {}, ...kids) => {
     const n = Object.assign(document.createElement(tag), props);
@@ -32,6 +32,9 @@
     .dm-files a { text-decoration: underline; }
     .dm-files td, .dm-files th { text-align: left; vertical-align: top; }
     .dm-files td { vertical-align: middle; }
+    .dm-actions { display: flex; gap: 2.5rem; }
+    .dm-actions .btn { width: 5rem; }
+    .dm-reason { width: 11rem; }
     .dm-files tr.dm-gone { opacity: .5; }
     .dm-files .scene-path { word-break: break-all; }
     .dm-sprite { width: 100px; }
@@ -157,19 +160,20 @@
   const dirOf = (p) => p.slice(0, p.lastIndexOf('/'));
   const stemOf = (b) => b.replace(/\.[^.]*$/, '');
   // `setBlocked(true)` is called when a file of Stash already has the path where the kept file would end up.
-  function moveUi(keep, others, setBlocked) {
+  function moveUi(keep, others, scenes, setBlocked) {
+    const names = nameOptions(keep, scenes);
     const choice = {};
     const keepExt = keep.basename.slice(stemOf(keep.basename).length);
     const distinct = (key) => [...new Map(others.map((f) => [key(f), f])).values()];
-    const names = distinct((f) => stemOf(f.basename)).filter((f) => stemOf(f.basename) !== stemOf(keep.basename));
     const dirs = distinct((f) => dirOf(f.path)).filter((f) => dirOf(f.path) !== dirOf(keep.path));
-    if (!names.length && !dirs.length) return { node: '', choice };
+    const named = (o) => ({ stem: o.stem, nameFrom: { basename: o.stem + keepExt } });
+    Object.assign(choice, { title: names[0].stem, nameFrom: named(names[0]).nameFrom });
     const preview = el('div', { className: 'dm-badge' });
     const warn = el('div', { className: 'dm-manual' });
     let checks = 0;
     const show = () => {
       const m = moveInput(keep, choice.nameFrom, choice.folderFrom);
-      preview.textContent = `The kept file ends up at ${m ? `${m.destination_folder}/${m.destination_basename || keep.basename}` : keep.path}`;
+      preview.textContent = `The kept file ends up at ${m ? `${m.destination_folder}/${m.destination_basename || keep.basename}` : keep.path}, with the scene title "${choice.title}"`;
       const seq = ++checks; // an answer for an older choice is ignored
       targetTaken(keep, m, others.map((f) => f.id), gql).then((path) => {
         if (seq !== checks) return;
@@ -179,14 +183,13 @@
     };
     // All options show below each other. The first is the kept file as it is and is selected at the start.
     let uid = 0;
-    const pick = (label, stay, opts, text, field) => {
-      const group = `dm-${field}-${++uid}`;
-      const rows = [{ value: undefined, text: stay }, ...opts.map((f) => ({ value: f, text: text(f) }))];
+    const pick = (label, rows, set) => {
+      const group = `dm-pick-${++uid}`;
       const list = el('div', { className: 'dm-opts' });
       list.setAttribute('role', 'radiogroup');
       list.setAttribute('aria-label', label);
       const labels = rows.map((r, i) => {
-        const input = el('input', { type: 'radio', name: group, checked: i === 0, onchange: () => { choice[field] = r.value; labels.forEach((l, j) => l.classList.toggle('dm-opt-sel', j === i)); show(); } });
+        const input = el('input', { type: 'radio', name: group, checked: i === 0, onchange: () => { set(r.value); labels.forEach((l, j) => l.classList.toggle('dm-opt-sel', j === i)); show(); } });
         return el('label', { className: i === 0 ? 'dm-opt-sel' : '' }, input, el('span', { textContent: r.text }));
       });
       labels.forEach((l) => list.append(l));
@@ -194,9 +197,8 @@
     };
     show();
     return { choice, node: el('div', {}, el('h5', { textContent: 'Name and folder of the kept file' }),
-      // The first option is the kept file as it is. The others show the value the file would get.
-      names.length ? pick('Name', keep.basename, names, (f) => stemOf(f.basename) + keepExt, 'nameFrom') : '',
-      dirs.length ? pick('Folder', dirOf(keep.path), dirs, (f) => dirOf(f.path), 'folderFrom') : '',
+      pick('File name and scene title', names.map((o) => ({ value: o, text: `${o.stem}${keepExt}  (${o.from})` })), (o) => Object.assign(choice, { title: o.stem, nameFrom: named(o).nameFrom })),
+      dirs.length ? pick('Folder', [{ value: undefined, text: dirOf(keep.path) }, ...dirs.map((f) => ({ value: f, text: dirOf(f.path) }))], (f) => (choice.folderFrom = f)) : '',
       preview, warn) };
   }
 
@@ -206,10 +208,11 @@
     const all = scenes.flatMap((scene) => scene.files.map((file) => ({ scene, file })));
     const keeper = all.find((c) => c.file.id === keepFileId);
     const losers = all.filter((c) => c.file.id !== keeper.file.id);
-    const conflicts = findConflicts(keeper.scene, scenes.filter((s) => s.id !== keeper.scene.id));
+    // The title comes from the name choice.
+    const conflicts = findConflicts(keeper.scene, scenes.filter((s) => s.id !== keeper.scene.id)).filter((c) => c.field !== 'title');
     const choices = {};
     let blocked = false;
-    const mv = moveUi(keeper.file, losers.map((c) => c.file), (b) => { blocked = b; refresh(); });
+    const mv = moveUi(keeper.file, losers.map((c) => c.file), scenes, (b) => { blocked = b; refresh(); });
 
     let close = () => {};
     const log = el('pre', { textContent: '' });
@@ -313,7 +316,7 @@
     let blocked = false;
     let close = () => {};
     const run = el('button', { className: 'btn btn-danger', textContent: 'Delete the others' });
-    const mv = moveUi(keep, scene.files.filter((f) => f.id !== keepFileId), (b) => { blocked = b; run.disabled = b; });
+    const mv = moveUi(keep, scene.files.filter((f) => f.id !== keepFileId), [scene], (b) => { blocked = b; run.disabled = b; });
     run.onclick = async () => {
       run.disabled = true;
       try {
@@ -405,7 +408,9 @@
   }
 
   // ---- one block ----
-  const HEADS = ['Select', 'Sprite', 'File', 'Scene', 'Duration', 'File size', 'Resolution', 'Frame rate', 'Bit rate', 'Codec', 'Phash', 'Oshash', 'Action'];
+  const SPLIT_ABOVE = 4; // bits of the phash, as the "picture differs" check
+  // Left to right as a person works: is it the same video, which file is better, why, and the buttons.
+  const HEADS = ['Sprite', 'File', 'Duration', 'Phash', 'Oshash', 'Resolution', 'Frame rate', 'Bit rate', 'File size', 'Codec', 'Reason', 'Actions'];
 
   function blockNode(block, actions) {
     const files = block.files.map((c) => c.file);
@@ -413,48 +418,36 @@
     const auto = pickKeeper(block.scenes);
     const suggestedId = rating.suggest && !auto.manual ? auto.keeper.file.id : null;
     const reference = files.find((f) => f.id === suggestedId) || files[0];
-    const boxes = new Map(); // file id -> checkbox: the files to split off
-    const split = el('button', { type: 'button', className: 'btn btn-secondary btn-sm', textContent: 'Split', disabled: true, title: 'Move the selected files of one scene into a new scene' });
-    const chosen = () => block.files.filter((c) => boxes.get(c.file.id).checked);
-    // Split works inside one scene, and that scene keeps at least one file.
-    const splitScene = () => {
-      const list = chosen();
-      const scene = list[0]?.scene;
-      return scene && list.every((c) => c.scene === scene) && list.length < scene.files.length ? scene : null;
-    };
-    split.onclick = () => openSplitModal(splitScene(), chosen().map((c) => c.file), actions.reload);
-
     const rows = block.files.map(({ scene, file }) => {
-      const box = el('input', { type: 'checkbox', checked: actions.selected.has(file.id), onchange: () => {
-        if (box.checked) actions.selected.add(file.id); else actions.selected.delete(file.id);
-        split.disabled = !splitScene();
-      } });
-      box.setAttribute('aria-label', `Select ${file.basename} to split off`);
-      boxes.set(file.id, box);
       const suggested = file.id === suggestedId;
-      const keep = el('button', { type: 'button', className: `btn ${suggested ? 'btn-success' : 'btn-secondary'} dm-keep`, textContent: suggested ? `Keep (${auto.trail.join(', ') || 'suggested'})` : 'Keep this' });
+      const keep = el('button', { type: 'button', className: `btn ${suggested ? 'btn-success' : 'btn-secondary'} dm-keep`, textContent: 'Keep' });
       keep.dataset.dmKeep = file.id;
       if (file.missing) { keep.disabled = true; keep.title = 'This file is not on the disk'; }
       keep.onclick = () => (block.scenes.length > 1 ? openModal(block.scenes, file.id, () => actions.resolved(block), () => actions.reload('A merge was done, but not the whole run. Check that video.')) : openCleanupModal(scene, file.id, () => actions.resolved(block)));
+      // Split is for a file that shows another picture. It needs a second file that stays in the scene.
+      const differs = file !== reference && phashDistance(fingerprint(file, 'phash'), fingerprint(reference, 'phash')) > SPLIT_ABOVE;
+      const canSplit = scene.files.length > 1;
+      const split = el('button', { type: 'button', className: `btn ${differs && canSplit ? 'btn-success' : 'btn-outline-light'} dm-split`, textContent: 'Split...', disabled: !canSplit, title: canSplit ? 'Move this file into a new scene' : 'The only file of its scene' });
+      split.onclick = () => openSplitModal(scene, [file], actions.reload);
+      const reason = file.missing ? 'not on the disk' : suggested ? `keep: ${auto.trail.join(', ') || 'suggested'}` : differs && canSplit ? 'split: the picture differs' : '';
       const cells = [
-        box,
         spriteCell(scene, file),
-        el('div', {}, el('div', {}, el('a', { href: `/scenes/${scene.id}`, textContent: file.basename }), file.missing ? missingPill() : ''), el('div', { className: 'scene-path', textContent: file.path })),
-        el('a', { href: `/scenes/${scene.id}`, textContent: scene.title || `Scene ${scene.id}` }),
+        el('div', {}, el('div', {}, el('a', { href: `/scenes/${scene.id}`, textContent: file.basename }), file.missing ? missingPill() : ''), el('div', { className: 'scene-path', textContent: file.path }),
+          el('div', {}, 'Scene: ', el('a', { href: `/scenes/${scene.id}`, textContent: scene.title || `${scene.id} (no title)` }))),
         fmtDur(file.duration),
-        fmtSize(file.size),
+        phashCell(file, reference),
+        oshashCell(file, files),
         el('span', {}, `${file.width}x${file.height}`, resolutionPill(file)),
         `${Math.round(file.frame_rate || 0)} fps`,
         el('span', {}, `${((file.bit_rate || 0) / 1e6).toFixed(2)} mbps`, bandPill(file)),
+        fmtSize(file.size),
         codecCell(file),
-        phashCell(file, reference),
-        oshashCell(file, files),
-        keep,
+        el('div', { className: 'dm-reason', textContent: reason }),
+        el('div', { className: 'dm-actions' }, keep, split),
       ];
       return el('tr', { className: file.missing ? 'dm-gone' : '' }, cells.map((c) => el('td', {}, c)));
     });
 
-    split.disabled = !splitScene();
     const title = block.scenes.find((s) => s.title)?.title || files[0].basename;
     const mark = rating.suggest ? 'dm-band-ok' : 'dm-band-very-low';
     return el('section', { className: 'dm-block' },
@@ -466,7 +459,7 @@
       scrollRegion(`Files of ${title}`, el('table', { className: 'table table-striped dm-files' },
         el('thead', {}, el('tr', {}, HEADS.map((t) => el('th', { scope: 'col', textContent: t })))),
         el('tbody', {}, rows))),
-      el('button', { type: 'button', className: 'btn btn-secondary btn-sm', textContent: 'Compare frames', onclick: () => openCompare(block) }), ' ', split);
+      el('button', { type: 'button', className: 'btn btn-secondary btn-sm', textContent: 'Compare frames', onclick: () => openCompare(block) }));
   }
 
   // ---- the page ----
@@ -516,7 +509,6 @@
       const mine = ++seq; // an answer for an older setting is ignored
       status.textContent = 'Searching for duplicates...';
       checked.clear(); // a file can be gone or back since the last search
-      actions.selected.clear();
       list.replaceChildren();
       pager.replaceChildren();
       try {
@@ -533,7 +525,6 @@
     }
 
     const actions = {
-      selected: new Set(), // file ids that are ticked for a split
       resolved: (block) => { blocks = blocks.filter((b) => b !== block); note.textContent = ''; draw(); saveUrl(); },
       reload: (text) => { note.textContent = text || ''; load(); },
     };

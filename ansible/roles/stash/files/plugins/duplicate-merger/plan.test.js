@@ -399,3 +399,29 @@ test('missing files: every file is asked once and marked, also one that is not p
   assert.equal(again[0].missing, true);
   assert.deepEqual(calls, [['1', '2']]);
 });
+
+// ---- file name and scene title stay equal ----
+test('name options: the title of the kept scene first, then file names, each once and without extension', () => {
+  const { nameOptions } = require('./plan.js');
+  const keep = f('10', { basename: 'a.mp4' });
+  const scenes = [sc('1', [keep], { title: 'Good: Name' }), sc('2', [f('20', { basename: 'b.mkv' })], { title: 'a' })];
+  assert.deepEqual(nameOptions(keep, scenes).map((o) => [o.stem, o.from]), [['Good Name', 'scene title'], ['a', 'file name'], ['b', 'file name']]);
+  assert.deepEqual(nameOptions(keep, [sc('1', [keep])]).map((o) => o.stem), ['a']);
+});
+
+test('the chosen name renames the file and then sets the title', async () => {
+  const { runCleanup } = require('./plan.js');
+  const one = sc('1', [f('10'), f('11')], { title: 'old' });
+  const { gql, calls } = cleanupGql(one);
+  await runCleanup(one, '10', gql, () => {}, { nameFrom: { basename: 'New.mp4' }, title: 'New' }, ok);
+  const names = calls.map((c) => c[0]);
+  assert.ok(names.indexOf('move') < names.lastIndexOf('update'));
+  assert.deepEqual(calls.filter((c) => c[0] === 'update').pop()[1], { input: { id: '1', title: 'New' } });
+});
+
+test('a merge sets the chosen title last, not with the combined metadata', () => {
+  const { scenes, r, conflicts } = setup();
+  const plan = buildPlan(scenes, r.keeper, r.losers, conflicts, {}, { title: 'Chosen' });
+  assert.equal(plan.update.title, undefined);
+  assert.equal(plan.title, 'Chosen');
+});

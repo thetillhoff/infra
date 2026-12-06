@@ -14,12 +14,16 @@
   const dirOf = (p) => p.slice(0, p.lastIndexOf('/'));
   // A file name cannot hold these characters, so they become a space.
   const safeName = (t) => (t || '').replace(/[\\/:*?"<>|\u0000-\u001f]/g, ' ').replace(/\s+/g, ' ').trim().replace(/[. ]+$/, '');
+  // A name that can stay as it is. A file share cannot hold a space or a dot at the end.
+  const validStem = (t) => !!t && !/[\\/:*?"<>|\u0000-\u001f]/.test(t) && !/[. ]$/.test(t);
+  // The file name for a title: a valid title stays, so that two spaces in a name are no mismatch.
+  const stemFor = (t) => (validStem(t) ? t : safeName(t));
   const byId = (files) => [...files].sort((a, b) => Number(a.id) - Number(b.id));
 
   // ---- title and file name must be equal -----------------------------------------------------------
   // The stem each file should have after its title. An empty title means "Stash shows the file name": no target.
   function expectedStems(scene) {
-    const base = safeName(scene.title);
+    const base = stemFor(scene.title);
     if (!base) return [];
     const files = byId(scene.files || []);
     return files.map((file, i) => ({ file, stem: files.length === 1 ? base : `${base} ${i + 1}` }));
@@ -55,7 +59,7 @@
       if (choice === 'file') return [[op(Q.title, { input: { id: it.scene.id, title: it.fileTitle } }, `scene ${it.scene.id} title -> ${it.fileTitle}`)]];
       if (choice === 'title') return it.rows.map((r) => [moveOp(r.file, r.stem)]);
       const title = (choice.custom || '').trim();
-      if (!safeName(title)) return [];
+      if (!stemFor(title)) return [];
       // The files first: when a move fails the title keeps its old value, so the row shows up again.
       const moves = expectedStems({ ...it.scene, title }).filter((r) => stemOf(r.file.basename) !== r.stem).map((r) => moveOp(r.file, r.stem));
       return [[...moves, op(Q.title, { input: { id: it.scene.id, title } }, `scene ${it.scene.id} title -> ${title}`)]];
@@ -96,7 +100,7 @@
     return planned.map((p) => {
       let problem = null;
       if (p.newStem === p.stem) problem = null;
-      else if (!safeName(p.newStem) || safeName(p.newStem) !== p.newStem) problem = 'the new name is empty or has a character that a file name cannot hold';
+      else if (!validStem(p.newStem)) problem = 'a file share cannot hold the new name: it is empty, ends with a space or dot, or has one of \\ / : * ? " < > |';
       else if (targets.get(p.path) > 1) problem = 'two files get this name';
       else if (taken.has(p.path)) problem = 'a file with this name exists';
       return { ...p, problem };
@@ -134,12 +138,12 @@
   function renameGroups(plan) {
     return plan.filter((p) => p.newStem !== p.stem && !p.problem).map((p) => {
       const group = [moveOp(p.file, p.newStem)];
-      if (p.scene.files.length === 1 && p.scene.title && safeName(p.scene.title) === p.stem) group.push(op(Q.title, { input: { id: p.scene.id, title: p.newStem } }, `scene ${p.scene.id} title -> ${p.newStem}`));
+      if (p.scene.files.length === 1 && p.scene.title && stemFor(p.scene.title) === p.stem) group.push(op(Q.title, { input: { id: p.scene.id, title: p.newStem } }, `scene ${p.scene.id} title -> ${p.newStem}`));
       return group;
     });
   }
 
-  const api = { Q, extOf, stemOf, dirOf, safeName, expectedStems, titleFromFiles, mismatches, syncGroups, compile, findMatches, planRename, renameGroups, parseSaved, addRule, removeRule, planRules };
+  const api = { Q, extOf, stemOf, dirOf, safeName, validStem, expectedStems, titleFromFiles, mismatches, syncGroups, compile, findMatches, planRename, renameGroups, parseSaved, addRule, removeRule, planRules };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.Names = api;
 })(typeof window !== 'undefined' ? window : globalThis);

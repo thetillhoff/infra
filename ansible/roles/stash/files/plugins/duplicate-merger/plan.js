@@ -37,6 +37,20 @@
   const stemOf = (b) => (b.lastIndexOf('.') > 0 ? b.slice(0, b.lastIndexOf('.')) : b);
   const extOf = (b) => (b.lastIndexOf('.') > 0 ? b.slice(b.lastIndexOf('.')) : '');
 
+  // As the name-sync page: a title that is a valid file name stays, any other one is tidied.
+  const BAD = /[\\/:*?"<>|\u0000-\u001f]/g;
+  const asStem = (title) => (title.search(BAD) < 0 && !/[. ]$/.test(title) ? title : title.replace(BAD, ' ').replace(/\s+/g, ' ').trim().replace(/[. ]+$/, ''));
+
+  // The names that the kept file and its scene can get, without extension. The first is the default:
+  // the title of the kept scene, which a person wrote, else the name of the kept file.
+  function nameOptions(keep, scenes) {
+    const own = scenes.find((s) => s.files.some((f) => f.id === keep.id));
+    const titles = (list) => list.filter((s) => s?.title).map((s) => ({ stem: asStem(s.title), from: 'scene title' }));
+    const files = [keep, ...scenes.flatMap((s) => s.files).filter((f) => f.id !== keep.id)].map((f) => ({ stem: stemOf(f.basename), from: 'file name' }));
+    const all = [...titles([own]), files[0], ...titles(scenes), ...files.slice(1)].filter((o) => o.stem);
+    return all.filter((o, i) => all.findIndex((x) => x.stem === o.stem) === i);
+  }
+
   // The moveFiles input that gives the kept file the name of nameFrom and the folder of folderFrom
   // (both default to the kept file itself). The extension always stays the one of the kept file.
   function moveInput(keep, nameFrom = keep, folderFrom = keep) {
@@ -77,6 +91,19 @@
     }
   }
 
+  // After the move, so that a failed move never leaves a title that differs from the file name.
+  async function setTitle(sceneId, title, current, gql, log) {
+    if (!title || title === current) return;
+    log(`run title of scene ${sceneId} -> ${title}`);
+    try {
+      await gql(Q.update, { input: { id: sceneId, title } });
+    } catch (e) {
+      e.partial = true;
+      e.message = `all is done, only the title was not set: ${e.message}`;
+      throw e;
+    }
+  }
+
   // keeper: {scene, file}; losers: [{scene, file}]; choices: {field: sceneId} for flagged single-value fields.
   function buildPlan(scenes, keeper, losers, conflicts, choices = {}, move = {}) {
     const dest = keeper.scene;
@@ -107,6 +134,8 @@
     scenes.forEach((s) => (s.groups || []).forEach((g) => grp.has(g.group.id) || grp.set(g.group.id, { group_id: g.group.id, scene_index: g.scene_index })));
     input.groups = [...grp.values()];
 
+    if (move.title) delete input.title; // set after the move
+
     const gone = losers.filter((l) => l.file.id !== keeper.file.id);
     if (gone.length !== losers.length) throw new Error('keeper file is in the delete list');
     return {
@@ -121,6 +150,7 @@
       deleteHashes: oshashes(gone.map((l) => l.file)),
       keeperFolder: dirOf(keeper.file.path),
       move: moveInput(keeper.file, move.nameFrom, move.folderFrom),
+      title: move.title,
       required: { performers: input.performer_ids, tags: input.tag_ids },
     };
   }
@@ -207,6 +237,8 @@
             folders.push(plan.keeperFolder); // the kept file left its old folder
           }
         }
+        if (dry && plan.title) log(`[dry run] would set the title ${plan.title}`);
+        if (!dry) await setTitle(plan.dest.id, plan.title, plan.dest.title, gql, log);
       } finally {
         if (!dry) await pruneFolders(folders, gql, log);
       }
@@ -243,6 +275,7 @@
         await runMove(input, gql, log);
         folders.push(dirOf(keep.path)); // the kept file left its old folder
       }
+      await setTitle(scene.id, move.title, scene.title, gql, log);
     } finally {
       await pruneFolders(folders, gql, log);
     }
@@ -294,7 +327,7 @@
     return found;
   }
 
-  const api = { Q, buildPlan, runPlan, runCleanup, runSplit, moveInput, targetTaken, markMissing };
+  const api = { Q, buildPlan, runPlan, runCleanup, runSplit, moveInput, targetTaken, markMissing, nameOptions };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.DupPlan = api;
 })(typeof window !== 'undefined' ? window : globalThis);

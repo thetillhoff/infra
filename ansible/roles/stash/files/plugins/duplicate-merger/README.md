@@ -54,7 +54,7 @@ Next to the bit rate, a label shows how it compares to the lean limit of the res
 
 ## Name and folder of the kept file
 
-When the files of a group differ in name or folder, both dialogs show two lists with all options below each other. The first option, the kept file as it is, is selected at the start. One click on another option selects it. "Name" can take the name of any other file, with the extension of the kept file. "Folder" can move the kept file into the folder of any other file. A line shows the final path. The move runs after the delete, so the name and the folder of a deleted file are free. Stash rejects a move onto a path that exists.
+The file name and the scene title of the kept file are always equal afterwards. Both dialogs list every name once: the title of the scenes and the names of the files, shown with the extension of the kept file. The title of the kept scene is selected at the start, else the name of the kept file. The title has no extension. The title is set after the move, so a failed move leaves it as it was. When the files differ in folder, a second list chooses the folder. A line shows the result. Stash rejects a move onto a path that exists. Automode renames nothing.
 
 ## Phash and oshash
 
@@ -67,7 +67,7 @@ A file without a phash shows "-".
 
 ### Split
 
-A scene can hold files that were merged by mistake. Tick one or more files of one scene and press "Split". A dialog lists the files that move and the files that stay. "Split into a new scene" then does these steps:
+A scene can hold files that were merged by mistake. "Split..." in the row of a file moves that file into a new scene. It is green when the phash differs by more than 4 bits from the reference. A dialog lists the file that moves and the files that stay. "Split into a new scene" then does these steps:
 
 1. If the primary file moves, another file of the scene becomes primary first, because Stash cannot move a primary file.
 2. `sceneCreate` makes the new scene with the first chosen file. Stash cannot create an empty scene.
