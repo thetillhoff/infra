@@ -35,6 +35,9 @@
     .dm-actions { display: flex; gap: 2.5rem; }
     .dm-actions .btn { width: 5rem; }
     .dm-reason { width: 11rem; }
+    /* Names show in full, because they help to spot a duplicate. */
+    .dm-name { min-width: 18rem; overflow-wrap: anywhere; }
+    .dm-head h2 { min-width: 0; overflow-wrap: anywhere; }
     .dm-listhead { display: flex; flex-wrap: wrap; gap: .75rem; align-items: center; justify-content: space-between; margin-bottom: .5rem; }
     .dm-listhead p { margin: 0; }
     .dm-listhead label { display: flex; gap: .5rem; align-items: center; margin: 0 0 0 auto; white-space: nowrap; }
@@ -475,7 +478,7 @@
       const reason = file.missing ? 'not on the disk' : suggested ? `keep: ${auto.trail.join(', ') || 'suggested'}` : differs && canSplit ? 'split: the picture differs' : '';
       const cells = [
         spriteCell(scene, file),
-        el('div', {}, el('div', {}, el('a', { href: `/scenes/${scene.id}`, textContent: file.basename }), file.missing ? missingPill() : ''), el('div', { className: 'scene-path', textContent: file.path }),
+        el('div', { className: 'dm-name' }, el('div', {}, el('a', { href: `/scenes/${scene.id}`, textContent: file.basename }), file.missing ? missingPill() : ''), el('div', { className: 'scene-path', textContent: file.path }),
           el('div', {}, 'Scene: ', el('a', { href: `/scenes/${scene.id}`, textContent: scene.title || `${scene.id} (no title)` }))),
         fmtDur(file.duration),
         phashCell(file, reference),
