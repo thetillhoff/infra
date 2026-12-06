@@ -61,7 +61,11 @@ Next to the bit rate, a label shows how it compares to the lean limit of the res
 
 ## Name and folder of the kept file
 
-The file name and the scene title of the kept file are always equal afterwards. Both dialogs list every name once: the title of the scenes and the names of the files, shown with the extension of the kept file. The title of the kept scene is selected at the start, else the name of the kept file. The title has no extension. The title is set after the move, so a failed move leaves it as it was. Names and aliases of the performers of Stash are blue and underlined in the name list. A match ignores case and separators and allows one typo in a longer word. A list shows only when it has more than one option. When the files differ in folder, a second list chooses the folder. A line shows the result. Stash rejects a move onto a path that exists. Automode renames nothing.
+The file name and the scene title of the kept file are always equal afterwards. Both dialogs list every name once: the title of the scenes and the names of the files, shown with the extension of the kept file. The title of the kept scene is selected at the start, else the name of the kept file. The title has no extension. The title is set after the move, so a failed move leaves it as it was. Names and aliases of the performers of Stash are blue and underlined in the name list. A match ignores case and separators and allows one typo in a longer word. A list shows only when it has more than one option.
+
+## Performers, studio and tags
+
+When a window opens, it has the three fields of the scene edit page. Performers start with those of all scenes, plus every performer whose name or alias is in a file name or title. An alias of several performers adds all of them. Tags start with the tags of all scenes. The studio is that of the kept scene, else of another one. The run writes what the fields show. A "Keep" that runs without a window combines the scene values as they are and adds no matched performer. When the files differ in folder, a second list chooses the folder. A line shows the result. Stash rejects a move onto a path that exists. Automode renames nothing.
 
 ## Phash and oshash
 

@@ -170,6 +170,19 @@
     return found.sort((a, b) => (b[1] - b[0]) - (a[1] - a[0])).reduce((kept, r) => (kept.some((k) => r[0] < k[1] && k[0] < r[1]) ? kept : [...kept, r]), []).sort((a, b) => a[0] - b[0]);
   }
 
+  // What the keep window starts with. A name or alias that fits several performers adds them all.
+  function prefill(scenes, keepFileId, performers) {
+    const own = scenes.find((s) => s.files.some((f) => f.id === keepFileId));
+    const ordered = [own, ...scenes.filter((s) => s !== own)];
+    const texts = ordered.flatMap((s) => [s.title || '', ...s.files.map((f) => f.basename.replace(/\.[^.]*$/, ''))]);
+    const matched = performers.filter((p) => texts.some((t) => nameHits(t, [p.name, ...(p.alias_list || [])]).length)).map((p) => p.id);
+    return {
+      performerIds: [...new Set([...ordered.flatMap((s) => idsOf(s.performers)), ...matched])],
+      tagIds: [...new Set(ordered.flatMap((s) => idsOf(s.tags)))],
+      studioId: ordered.find((s) => s.studio)?.studio.id ?? null,
+    };
+  }
+
   // ---- how alike two files are ----------------------------------------------------
   const fingerprint = (file, type) => (file.fingerprints || []).find((x) => x.type === type)?.value ?? null;
 
@@ -190,7 +203,7 @@
   const totalSize = (scenes) => scenes.reduce((n, s) => n + (s.files || []).reduce((m, f) => m + (f.size || 0), 0), 0);
   const sortBySize = (list, sizeOf) => list.map((x, i) => ({ x, i, size: sizeOf(x) })).sort((a, b) => b.size - a.size || a.i - b.i).map((e) => e.x);
 
-  const api = { nameHits, totalSize, sortBySize, phashDistance, distanceBand, fingerprint, pickKeeper, findConflicts, unionIds, targetSide, shortSide, resolutionBand, leanBps, bitrateRatio, bitrateBand, bandWithoutCodec, BANDS };
+  const api = { nameHits, prefill, totalSize, sortBySize, phashDistance, distanceBand, fingerprint, pickKeeper, findConflicts, unionIds, targetSide, shortSide, resolutionBand, leanBps, bitrateRatio, bitrateBand, bandWithoutCodec, BANDS };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.DupRank = api;
 })(typeof window !== 'undefined' ? window : globalThis);

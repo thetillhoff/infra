@@ -425,3 +425,21 @@ test('a merge sets the chosen title last, not with the combined metadata', () =>
   assert.equal(plan.update.title, undefined);
   assert.equal(plan.title, 'Chosen');
 });
+
+// ---- the fields of the keep window decide the metadata ----
+test('a merge writes the chosen performers, tags and studio, also fewer than before', () => {
+  const { scenes, r, conflicts } = setup();
+  const plan = buildPlan(scenes, r.keeper, r.losers, conflicts, {}, { meta: { performerIds: ['p2'], tagIds: [], studioId: null } });
+  assert.deepEqual([plan.update.performer_ids, plan.update.tag_ids, plan.update.studio_id], [['p2'], [], null]);
+  assert.deepEqual(plan.required, { performers: ['p2'], tags: [] });
+});
+
+test('cleanup writes the chosen metadata before the delete', async () => {
+  const { runCleanup } = require('./plan.js');
+  const one = sc('1', [f('10'), f('11')]);
+  const { gql, calls } = cleanupGql(one);
+  await runCleanup(one, '10', gql, () => {}, { meta: { performerIds: ['p2'], tagIds: ['t9'], studioId: 's1' } }, ok);
+  const names = calls.map((c) => c[0]);
+  assert.deepEqual(calls[names.indexOf('update')][1], { input: { id: '1', performer_ids: ['p2'], tag_ids: ['t9'], studio_id: 's1' } });
+  assert.ok(names.indexOf('update') < names.indexOf('deleteFiles'));
+});

@@ -245,3 +245,20 @@ test('resolution band: below 720 low, 720 to 1080 ok, above high, by the short s
     assert.deepEqual(hit('Allie James', ['Allie James', 'allie james', 'James']), ['Allie James']);
   });
 }
+
+// ---- performers, tags and studio that the keep window starts with ----
+test('prefill: performers of the scenes and every name or alias match, tags of all scenes once', () => {
+  const { prefill } = require('./rank.js');
+  const scenes = [
+    { id: '1', title: '', performers: [{ id: 'p9' }], tags: [{ id: 't1' }, { id: 't2' }], studio: null, files: [{ id: '10', basename: 'allie_james_and_lexy.mp4' }] },
+    { id: '2', title: 'Veronica Avluv', performers: [], tags: [{ id: 't2' }], studio: { id: 's2' }, files: [{ id: '20', basename: 'x.mp4' }] },
+  ];
+  const people = [
+    { id: 'p1', name: 'Allie James', alias_list: [] },
+    { id: 'p2', name: 'Alexis', alias_list: ['Lexy'] },
+    { id: 'p3', name: 'Other', alias_list: ['Lexy'] }, // the same alias: both
+    { id: 'p4', name: 'Veronica Avluv', alias_list: [] },
+    { id: 'p5', name: 'Nobody Here', alias_list: [] },
+  ];
+  assert.deepEqual(prefill(scenes, '10', people), { performerIds: ['p9', 'p1', 'p2', 'p3', 'p4'], tagIds: ['t1', 't2'], studioId: 's2' });
+});

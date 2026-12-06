@@ -3,7 +3,7 @@
 (function () {
   'use strict';
 
-  const { nameHits, pickKeeper, findConflicts, resolutionBand, bitrateBand, bandWithoutCodec, bitrateRatio, phashDistance, distanceBand, fingerprint, totalSize } = window.DupRank;
+  const { nameHits, prefill, pickKeeper, findConflicts, resolutionBand, bitrateBand, bandWithoutCodec, bitrateRatio, phashDistance, distanceBand, fingerprint, totalSize } = window.DupRank;
   const { buildBlocks, autoPicks, verdict, pageParams, clampPage } = window.DupGroups;
   const { Q, buildPlan, runPlan, runCleanup, runSplit, moveInput, targetTaken, markMissing, nameOptions } = window.DupPlan;
   const PAGE_PATH = '/duplicates';
@@ -163,10 +163,10 @@
   }
 
   // All dialogs: Escape and "Close" end them, and the focus goes back to the button that opened them.
-  function dialog(title, kids, wide) {
+  function dialog(title, kids, wide, onClose = () => {}) {
     const opener = document.activeElement;
-    const close = () => { overlay.remove(); window.removeEventListener('keydown', onKey, true); opener?.focus?.(); };
-    const onKey = (e) => { if (e.key === 'Escape') { e.stopImmediatePropagation(); close(); } };
+    const close = () => { onClose(); overlay.remove(); window.removeEventListener('keydown', onKey, true); opener?.focus?.(); };
+    const onKey = (e) => { if (e.key === 'Escape' && !e.target.closest?.('[class*="react-select"]')) { e.stopImmediatePropagation(); close(); } };
     const box = el('div', { className: `dm-modal${wide ? ' dm-wide' : ''}`, tabIndex: -1 }, el('h4', { textContent: title }), kids);
     box.setAttribute('role', 'dialog');
     box.setAttribute('aria-modal', 'true');
@@ -181,9 +181,12 @@
 
   // ---- performer names, to highlight in the name list --------------------------------------------
   let performers; // read once for each load of the page
-  const performerNames = () => (performers ||= gql(Q.performers)
-    .then((d) => d.findPerformers.performers.flatMap((p) => [p.name, ...(p.alias_list || [])]))
-    .catch((e) => { performers = null; console.error('duplicate-merger: the performers could not be read', e); return []; }));
+  const performerList = () => (performers ||= gql(Q.performers)
+    .then((d) => d.findPerformers.performers)
+    .catch((e) => { performers = null; throw e; }));
+  const performerNames = () => performerList()
+    .then((list) => list.flatMap((p) => [p.name, ...(p.alias_list || [])]))
+    .catch((e) => { console.error('duplicate-merger: the performers could not be read', e); return []; });
   async function markNames(spans) {
     const names = await performerNames();
     for (const { node, stem, rest } of spans) {
@@ -195,6 +198,47 @@
       });
       node.replaceChildren(...parts, stem.slice(at) + rest);
     }
+  }
+
+  // ---- performers, studio and tags, with the fields of the scene edit page ------------------------
+  // Set by the page. A portal puts React nodes into a dialog, so they keep the data and the language of Stash.
+  let setPortals = null;
+  let portalCount = 0;
+
+  function MetaFields({ initial, onChange, onReady }) {
+    const { PluginApi } = window;
+    const { React } = PluginApi;
+    const h = React.createElement;
+    // The selects belong to a part of Stash that loads on demand.
+    const loading = PluginApi.hooks.useLoadComponents([PluginApi.loadableComponents.SceneCreate]);
+    const [value, setValue] = React.useState(initial);
+    React.useEffect(() => { if (!loading) onReady(); }, [loading]);
+    if (loading) return h('p', null, 'Loading the fields...');
+    const field = (label, Select, ids, isMulti, set) => h('div', { className: 'form-group' }, h('label', null, label),
+      h(Select, { isMulti, ids, onSelect: (items) => { const next = { ...value, ...set(items.map((i) => i.id)) }; setValue(next); onChange(next); } }));
+    const { PerformerIDSelect, StudioIDSelect, TagIDSelect } = PluginApi.components;
+    return h(React.Fragment, null,
+      field('Performers', PerformerIDSelect, value.performerIds, true, (ids) => ({ performerIds: ids })),
+      field('Studio', StudioIDSelect, value.studioId ? [value.studioId] : [], false, (ids) => ({ studioId: ids[0] ?? null })),
+      field('Tags', TagIDSelect, value.tagIds, true, (ids) => ({ tagIds: ids })));
+  }
+
+  // `meta` is undefined until the fields show, and stays so when they cannot: then the run combines as before.
+  function metaUi(scenes, keepFileId, onReady) {
+    const ui = { node: el('div', { className: 'dm-meta' }), meta: undefined, ready: false, dispose: () => {} };
+    const done = () => { ui.ready = true; onReady(); };
+    performerList().then((people) => {
+      if (!ui.node.isConnected || !setPortals) return;
+      const initial = prefill(scenes, keepFileId, people);
+      const key = `meta-${++portalCount}`;
+      const element = window.PluginApi.React.createElement(MetaFields, { initial, onChange: (v) => (ui.meta = v), onReady: () => { ui.meta ||= initial; done(); } });
+      setPortals((list) => [...list, { key, node: ui.node, element }]);
+      ui.dispose = () => setPortals?.((list) => list.filter((x) => x.key !== key));
+    }).catch((e) => {
+      ui.node.textContent = `Performers, studio and tags cannot be edited here: ${e.message}`;
+      done();
+    });
+    return ui;
   }
 
   // ---- name and folder of the kept file: both can come from any other file of the group ---------
@@ -265,13 +309,18 @@
     const log = el('pre', { textContent: '' });
     const review = el('input', { type: 'checkbox' });
     const run = el('button', { className: 'btn btn-danger', textContent: 'Merge and delete the others' });
-    const needReview = conflicts.length; // picking the file is the choice for a 720p/1080p group
-    const refresh = () => { run.disabled = blocked || (!!needReview && !review.checked); };
+    // Without anything to choose the run starts at once and combines the metadata as it is.
+    const direct = sure && !mv.asks && !conflicts.length;
+    let meta = { ready: true, node: '', dispose: () => {} };
+    // Performers and studio have their own fields below.
+    const asked = conflicts.filter((c) => !['performers', 'studio'].includes(c.field));
+    const needReview = asked.length; // picking the file is the choice for a 720p/1080p group
+    const refresh = () => { run.disabled = blocked || !meta.ready || (!!needReview && !review.checked); };
+    if (!direct) meta = metaUi(scenes, keepFileId, () => refresh());
     refresh();
     review.onchange = refresh;
 
-    const conflictUi = conflicts.map((c) => {
-      if (c.field === 'performers') return el('div', {}, el('b', { textContent: 'performers differ - all of them are kept: ' }), c.values.map((v) => `scene ${v.scene}: ${v.value}; `).join(''));
+    const conflictUi = asked.map((c) => {
       choices[c.field] = keeper.scene.id;
       return el('div', {}, el('b', { textContent: `${c.field} differs:` }),
         c.values.map((v) => el('label', {}, el('input', { type: 'radio', name: `dm-${c.field}`, checked: v.scene === keeper.scene.id, onchange: () => (choices[c.field] = v.scene) }), ` scene ${v.scene}: ${String(v.value)}`)));
@@ -281,7 +330,7 @@
       run.hidden = true; // a late check of the target name must not allow a second run
       log.textContent = '';
       try {
-        const plan = buildPlan(scenes, keeper, losers, conflicts, choices, mv.choice);
+        const plan = buildPlan(scenes, keeper, losers, conflicts, choices, { ...mv.choice, meta: meta.meta });
         await runPlan(plan, gql, (m) => (log.textContent += m + '\n'), false, streamStatus, window.FileSprites);
         close();
         done();
@@ -299,12 +348,14 @@
       auto.manual ? el('p', { className: 'dm-manual', textContent: `Check this group: ${auto.manual}.` }) : '',
       el('h5', { textContent: 'Keep' }), el('div', { textContent: describe(keeper) }),
       el('h5', { textContent: 'Delete' }), ...losers.map((c) => el('div', { className: 'dm-del', textContent: describe(c) })),
-      conflicts.length ? el('div', {}, el('h5', { textContent: 'Values that differ' }), conflictUi) : '',
+      asked.length ? el('div', {}, el('h5', { textContent: 'Values that differ' }), conflictUi) : '',
       mv.node,
+      meta.node,
       needReview ? el('label', {}, review, ' I checked the choices above') : '',
       el('div', { style: 'margin-top:1rem' }, run, ' ', closeButton(() => close())),
-      log]);
-    if (sure && !mv.asks && !conflicts.length) run.onclick();
+      log], false, () => meta.dispose());
+    refresh();
+    if (direct) run.onclick();
   }
 
   // ---- automode -------------------------------------------------------------------------------
@@ -440,25 +491,31 @@
     let blocked = false;
     let close = () => {};
     const run = el('button', { className: 'btn btn-danger', textContent: 'Delete the others' });
-    const mv = moveUi(keep, scene.files.filter((f) => f.id !== keepFileId), [scene], (b) => { blocked = b; run.disabled = b; });
+    let meta = { ready: true, node: '', dispose: () => {} };
+    const refresh = () => { run.disabled = blocked || !meta.ready; };
+    const mv = moveUi(keep, scene.files.filter((f) => f.id !== keepFileId), [scene], (b) => { blocked = b; refresh(); });
+    const direct = sure && !mv.asks;
+    if (!direct) meta = metaUi([scene], keepFileId, () => refresh());
     run.onclick = async () => {
       run.hidden = true;
       try {
-        await runCleanup(scene, keepFileId, gql, (m) => (log.textContent += m + '\n'), mv.choice, streamStatus, window.FileSprites);
+        await runCleanup(scene, keepFileId, gql, (m) => (log.textContent += m + '\n'), { ...mv.choice, meta: meta.meta }, streamStatus, window.FileSprites);
         close();
         done();
       } catch (e) {
         log.textContent += `ERROR: ${e.message}\n`;
-        if (!e.partial) { run.hidden = false; run.disabled = blocked; }
+        if (!e.partial) { run.hidden = false; refresh(); }
       }
     };
     close = dialog(`Scene ${scene.id}: keep one file`, [
       el('h5', { textContent: 'Keep' }), el('div', { textContent: describe({ file: keep }) }),
       el('h5', { textContent: 'Delete' }), ...scene.files.filter((f) => f.id !== keepFileId).map((f) => el('div', { className: 'dm-del', textContent: describe({ file: f }) })),
       mv.node,
+      meta.node,
       el('div', { style: 'margin-top:1rem' }, run, ' ', closeButton(() => close())),
-      log]);
-    if (sure && !mv.asks) run.onclick();
+      log], false, () => meta.dispose());
+    refresh();
+    if (direct) run.onclick();
   }
 
   function openSplitModal(scene, chosenFiles, done) {
@@ -719,6 +776,13 @@
     if (node) dispose = mount(node);
     else { dispose?.(); dispose = null; }
   };
-  const Page = () => window.PluginApi.React.createElement('div', { ref: setRef });
+  const Page = () => {
+    const { React, ReactDOM } = window.PluginApi;
+    const [portals, set] = React.useState([]);
+    React.useEffect(() => { setPortals = set; return () => { setPortals = null; }; }, []);
+    return React.createElement(React.Fragment, null,
+      React.createElement('div', { key: 'page', ref: setRef }),
+      portals.map((p) => ReactDOM.createPortal(p.element, p.node, p.key)));
+  };
   window.PluginApi.register.route(PAGE_PATH, Page);
 })();

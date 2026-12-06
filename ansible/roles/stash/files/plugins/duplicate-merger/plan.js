@@ -26,7 +26,7 @@
     move: `mutation ($input: MoveFilesInput!) { moveFiles(input: $input) }`,
     create: `mutation ($input: SceneCreateInput!) { sceneCreate(input: $input) { id } }`,
     assign: `mutation ($input: AssignSceneFileInput!) { sceneAssignFile(input: $input) }`,
-    performers: `query { findPerformers(filter: { per_page: -1 }) { performers { name alias_list } } }`,
+    performers: `query { findPerformers(filter: { per_page: -1 }) { performers { id name alias_list } } }`,
     fileAt: `query ($path: String) { findFile(path: $path) { id path } }`,
     prune: `mutation ($d: String, $folders: Map) { runPluginTask(plugin_id: "empty-folders", task_name: "Remove empty folders", description: $d, args_map: { folders: $folders }) }`,
   };
@@ -105,6 +105,8 @@
     }
   }
 
+  const metaInput = (m) => ({ performer_ids: m.performerIds, tag_ids: m.tagIds, studio_id: m.studioId });
+
   // keeper: {scene, file}; losers: [{scene, file}]; choices: {field: sceneId} for flagged single-value fields.
   function buildPlan(scenes, keeper, losers, conflicts, choices = {}, move = {}) {
     const dest = keeper.scene;
@@ -136,6 +138,7 @@
     input.groups = [...grp.values()];
 
     if (move.title) delete input.title; // set after the move
+    if (move.meta) Object.assign(input, metaInput(move.meta)); // the fields of the window win over the union
 
     const gone = losers.filter((l) => l.file.id !== keeper.file.id);
     if (gone.length !== losers.length) throw new Error('keeper file is in the delete list');
@@ -258,6 +261,10 @@
     const keep = scene.files.find((f) => f.id === keepFileId);
     const input = moveInput(keep, move.nameFrom, move.folderFrom);
     await assertTargetFree(keep, input, deleteIds, gql);
+    if (move.meta) {
+      log('run sceneUpdate (performers, tags, studio)');
+      await gql(Q.update, { input: { id: scene.id, ...metaInput(move.meta) } });
+    }
     if (have[0] !== keepFileId) {
       log(`run primary file ${keepFileId}`);
       await gql(Q.update, { input: { id: scene.id, primary_file_id: keepFileId } });
