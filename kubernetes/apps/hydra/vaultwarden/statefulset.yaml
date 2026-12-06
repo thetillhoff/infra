@@ -45,7 +45,7 @@ spec:
             periodSeconds: 5
           env:
             - name: DOMAIN
-              value: https://pw.thetillhoff.de
+              value: https://pw.internal.thetillhoff.de
             - name: SIGNUPS_DOMAINS_WHITELIST # Setting this ignores SIGNUPS_ALLOWED
               value: 'thetillhoff.de'
             - name: SIGNUPS_ALLOWED # This is ignored if SIGNUPS_DOMAINS_WHITELIST is set

@@ -56,6 +56,11 @@ resources:
 - deployment-tape-proxy.yaml
 - service-tape.yaml
 
+# pw.internal.thetillhoff.de (vaultwarden; no public route)
+- certificate-pw.yaml
+- deployment-pw-proxy.yaml
+- service-pw.yaml
+
 # Caddy config ConfigMaps: generated (not plain resources) so an edit to any
 # Caddyfile/index.sh changes the ConfigMap's name hash, which forces the
 # owning Deployment to roll — Caddy/the index sidecar don't watch their
@@ -98,3 +103,7 @@ configMapGenerator:
   namespace: private-endpoints
   files:
   - Caddyfile=caddy-config/tape.Caddyfile
+- name: pw-caddy
+  namespace: private-endpoints
+  files:
+  - Caddyfile=caddy-config/pw.Caddyfile

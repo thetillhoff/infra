@@ -127,7 +127,7 @@ Cilium is both the CNI and the Gateway API implementation (no separate ingress c
 
 Note: the `CiliumClusterwideNetworkPolicy` in `firewall/` uses `nodeSelector: {}` — it is a **node/host** firewall, not a pod-to-pod policy. A namespace with a `default-deny-ingress` policy blocks ingress by default (list: `kubectl get networkpolicy -A | grep default-deny-ingress`); other namespaces are open.
 
-The Cilium Gateway reaches a backend as the entity `ingress`, which a `NetworkPolicy` cannot select. Allow it with a `CiliumNetworkPolicy` and `fromEntities: [ingress]` (example: `apps/hydra/vaultwarden/ciliumNetworkPolicy-vaultwarden-from-gateway.yaml`). To test a block, run `curl --max-time 5` from a pod of another namespace that has curl (a caddy pod in `private-endpoints`): a blocked call times out with exit 28.
+The Cilium Gateway reaches a backend as the entity `ingress`, which a `NetworkPolicy` cannot select. Allow it with a `CiliumNetworkPolicy` and `fromEntities: [ingress]` (example: `apps/hydra/umami/ciliumNetworkPolicy-umami-from-gateway.yaml`). To test a block, run `curl --max-time 5` from a pod of another namespace that has curl (a caddy pod in `private-endpoints`): a blocked call times out with exit 28.
 
 The node firewall is live: `kubernetes/infrastructure/resources/firewall/README.md` lists the open ports and how to change the policy safely. Which layer encrypts which traffic: "Network encryption" in `pulumi/README.md`.
 
@@ -137,7 +137,7 @@ The ValidatingAdmissionPolicy in `kubernetes/infrastructure/resources/admission-
 
 ### Private endpoints (tailnet-only)
 
-Admin UIs (grafana, longhorn, hubble) and the app UIs that must not be public (trading, manga, analytics) are at `<name>.internal.thetillhoff.de`. Only the Tailscale tailnet reaches them. Setup, Caddy proxies and the Tailscale console steps: `kubernetes/infrastructure/resources/private-endpoints/README.md`.
+Admin UIs (grafana, longhorn, hubble) and the app UIs that must not be public (trading, manga, analytics, vaultwarden at `pw.internal`) are at `<name>.internal.thetillhoff.de`. Only the Tailscale tailnet reaches them. Setup, Caddy proxies and the Tailscale console steps: `kubernetes/infrastructure/resources/private-endpoints/README.md`.
 
 The public `analytics.thetillhoff.de` route (`apps/hydra/umami/httpRoute-https.yaml`) serves only `/script.js` and `/api/send`, which the tracker script of the websites needs.
 

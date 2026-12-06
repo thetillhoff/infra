@@ -1,0 +1,12 @@
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: pw-internal
+  namespace: private-endpoints
+spec:
+  secretName: pw-internal-tls
+  dnsNames:
+    - pw.internal.thetillhoff.de
+  issuerRef:
+    name: letsencrypt-prod
+    kind: ClusterIssuer

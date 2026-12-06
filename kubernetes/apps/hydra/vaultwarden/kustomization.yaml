@@ -4,10 +4,8 @@ namespace: vaultwarden
 resources:
 - namespace.yaml
 - networkPolicy-default-deny-ingress.yaml
-- ciliumNetworkPolicy-vaultwarden-from-gateway.yaml
+- networkPolicy-vaultwarden.yaml
 - limitRange-default-memory.yaml
 - serviceAccount-default.yaml
 - statefulset.yaml
 - service.yaml
-- httpRoute-http.yaml
-- httpRoute-https.yaml

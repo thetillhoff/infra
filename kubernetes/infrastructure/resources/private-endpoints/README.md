@@ -1,6 +1,6 @@
 # Private endpoints (tailnet-only)
 
-Admin UIs (grafana, longhorn, hubble) and the app UIs that must not be public (trading, manga, analytics) are at `<name>.internal.thetillhoff.de`. Only the Tailscale tailnet reaches them.
+Admin UIs (grafana, longhorn, hubble) and the app UIs that must not be public (trading, manga, analytics, vaultwarden at `pw.internal`) are at `<name>.internal.thetillhoff.de`. Only the Tailscale tailnet reaches them.
 
 ## How an endpoint works
 
