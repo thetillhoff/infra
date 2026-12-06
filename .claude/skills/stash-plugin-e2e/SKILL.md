@@ -15,7 +15,7 @@ description: Test a Stash plugin (page or task) in a real browser against a thro
 4. Write a Playwright flow in the scratchpad: open `http://127.0.0.1:19999/<page>`, add a `pageerror` listener, print what you assert. Run it with `./e2e.sh pw <flow.js>`.
 5. Read the output. A silent flow proves nothing: print the values that you assert.
 
-Use `E2E_NAME`, `E2E_PORT` and `E2E_DIR` to run a second instance.
+Use `E2E_NAME`, `E2E_PORT` and `E2E_DIR` to run a second instance for one test. Wait for the end of the scan with `./e2e.sh wait`, and remove the container and its folder with `./e2e.sh down` when the test is done. Say before a flow that deletes or merges test files that it runs in the throwaway container.
 
 ## Traps
 
@@ -26,3 +26,6 @@ Use `E2E_NAME`, `E2E_PORT` and `E2E_DIR` to run a second instance.
 - Playwright rules (Docker only, no host browser): skill `playwright-bazzite`.
 - Stash shows a release notes dialog on the first visit of each browser context. It blocks clicks: close `.modal.show button:text-is("Close")` after each `goto`.
 - A flow holds the port itself: change it when `E2E_PORT` is set.
+- The duplicates page lists only groups within its accuracy setting. Generated videos of one source differ by a few phash bits: open `/duplicates?distance=10`.
+- Check a page at 1440 px as well as at 1920 px. A wide table hides its last column at laptop width, and a screenshot at 1920 px does not show it.
+- `window.confirm` blocks a flow. Register `page.on('dialog', (d) => d.accept())` first.

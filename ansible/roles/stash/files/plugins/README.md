@@ -1,6 +1,6 @@
 # Stash plugins
 
-Plugins of the Stash on `blackhole`. One folder is one plugin. `docker-compose.yml` mounts each folder read-only, so a new plugin needs a mount line. Roll-out: pull `main` on `blackhole`, `make run`, reload the plugins in Stash, hard-refresh the browser. Each plugin README describes its own features.
+Plugins of the Stash on `blackhole`. One folder is one plugin. `docker-compose.yml` mounts each folder read-only, so a new plugin needs a mount line. Roll-out: pull `main` on `blackhole`, reload the plugins in Stash, hard-refresh the browser. A change of `docker-compose.yml` or of the Dockerfile (a new plugin needs a mount) also needs `make run TAGS=stash` in `ansible/`. Each plugin README describes its own features.
 
 ## What Stash does not give a plugin
 
@@ -10,6 +10,13 @@ Plugins of the Stash on `blackhole`. One folder is one plugin. `docker-compose.y
 - **The state of a file on disk.** Stash lists a file that is gone. A request for the stream of the scene answers 404, and only for its primary file.
 - **A hook for a task such as Generate, or a way to join one.** The UI calls go through `window.fetch`, so a plugin script can act on their `operationName` (example: `file-sprites`). A call by API or script starts nothing.
 - **Generated files that survive a merge.** `sceneMerge` deletes the generated files of the source scenes, although their files stay.
+
+## What a plugin can use
+
+- **The select fields of Stash** (`PluginApi.components.PerformerIDSelect`, `StudioIDSelect`, `TagIDSelect`) look and act as on the scene edit page. They load on demand: call `PluginApi.hooks.useLoadComponents([PluginApi.loadableComponents.SceneCreate])` first. They need the data and language of the app, so render them with `ReactDOM.createPortal` from the route component, never with a second React root (see `duplicate-merger`).
+- **The disk.** The browser cannot see it. A python operation of the plugin (`exec` and `runPluginOperation`, see `duplicate-merger/check_files.py`) can.
+- **A scene title** is empty unless set, and Stash then shows the file name with its extension. The plugins keep the title equal to the file name without the extension.
+- **Stash Auto Tag** matches names in paths: performers by name only, not by alias, studios and tags by name and alias. It has no typo tolerance and skips organized scenes.
 
 ## Tasks that show in the task view
 

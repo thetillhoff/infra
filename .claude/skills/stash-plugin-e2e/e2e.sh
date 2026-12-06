@@ -4,6 +4,8 @@
 #   e2e.sh sync            copy the plugins into the container and reload them
 #   e2e.sh gql '<query>'   send a GraphQL request, print the answer
 #   e2e.sh pw <flow.js>    run a Playwright flow in Docker (the flow opens http://127.0.0.1:$E2E_PORT)
+#   e2e.sh wait            wait until no job runs
+#   e2e.sh down            remove the container and its data folder
 set -euo pipefail
 NAME=${E2E_NAME:-stash-e2e}
 PORT=${E2E_PORT:-19999}
@@ -47,5 +49,7 @@ pw)
 	docker run --rm --init --ipc=host --userns=keep-id --network host -v "$(dirname "$flow"):/work:z" -w /work "$PW_IMAGE" \
 		bash -c "npm install playwright@1.63.0 --no-save --silent >/dev/null 2>&1; node $(basename "$flow")"
 	;;
-*) sed -n '2,6p' "$0"; exit 1 ;;
+wait) timeout 300 bash -c 'until curl -s "$0" -H "Content-Type: application/json" -d "{\"query\":\"{ jobQueue { id } }\"}" | grep -qE "\"jobQueue\":(null|\[\])"; do sleep 3; done' "$URL" ;;
+down) docker rm -f "$NAME" >/dev/null && rm -rf "$DIR" ;;
+*) sed -n '2,8p' "$0"; exit 1 ;;
 esac
