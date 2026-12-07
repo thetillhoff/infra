@@ -11,9 +11,9 @@ data:
       - name: federated-cloud-platform
         rules:
           - alert: FcpDatacenterWithoutRegionRule
-            expr: sum by (container) (count_over_time({namespace="federated-cloud-platform"} |= "datacenter without a region rule" [1h])) > 0
+            expr: sum by (provider, datacenter) (count_over_time({namespace="federated-cloud-platform"} |= "datacenter without a region rule" | json [1h])) > 0
             labels:
               severity: error
             annotations:
-              summary: "A scraper created a datacenter that no region rule covers"
-              description: "Find its name in the public-api logs (`datacenter without a region rule`), add a rule in services/backend/api/datacenter/region.go. public-api moves the datacenter at its next start."
+              summary: "No region rule for datacenter {{ $labels.datacenter }} ({{ $labels.provider }})"
+              description: "Its offers are ingested but sit in the region unmapped. Add a rule for {{ $labels.datacenter }} in services/backend/api/datacenter/region.go (provider {{ $labels.provider }}), deploy, and public-api moves it at its next start. No offer is lost."
