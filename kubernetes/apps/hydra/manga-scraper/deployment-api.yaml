@@ -105,6 +105,9 @@ spec:
                   key: password
             - name: WEB_PORT
               value: "3001"
+            # The origins the UI is opened on. Passkeys are bound to these hosts.
+            - name: AUTH_ORIGINS
+              value: https://manga.internal.thetillhoff.de
             # Required by the api, which refuses to start without a cache address.
             - name: REDIS_ADDR
               value: valkey:6379
