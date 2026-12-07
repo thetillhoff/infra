@@ -37,7 +37,7 @@ KubeSpan has an MTU of 1420, and VXLAN takes 50 bytes of it. Check the peers wit
 
 ## Cloudflare
 
-`cloudflareProxiedDnsNames` in `index.ts` lists the hostnames that go through the Cloudflare edge. The `ssl-mode` zone setting (`cloudflare.ZoneSetting`) is pinned to `strict`. Cert-manager already issues a certificate for each Gateway listener, so a proxied hostname needs no extra step. The stack secret `cloudflare:apiToken` needs `Zone > Zone Settings > Edit` and its DNS scope. The cause of the redirect loop with `flexible` is in the `kubernetes` skill (`references/ingress-tls.md`).
+`cloudflareProxiedDnsNames` in `index.ts` lists the hostnames that go through the Cloudflare edge. The `ssl-mode` zone setting (`cloudflare.ZoneSetting`) is pinned to `strict`. Cert-manager already issues a certificate for each Gateway listener, so a proxied hostname needs no extra step. The stack secret `cloudflare:apiToken` needs `Zone > Zone Settings > Edit`, `Zone > Transform Rules > Edit` (for `ManagedTransforms`) and its DNS scope. The cause of the redirect loop with `flexible` is in the `kubernetes` skill (`references/ingress-tls.md`).
 
 ## A `@pulumiverse/talos` version bump deletes and recreates all Kubernetes resources
 
