@@ -8,7 +8,7 @@ resources:
 - limitRange-default-memory.yaml
 - serviceAccount-default.yaml
 - ghcr-pull.secret.yaml
-# - rahoff-secrets.secret.yaml   # add after the SOPS secret exists (see TODO.md of the rahoff repo)
+- rahoff-secrets.secret.yaml
 
 - pvc.yaml
 - deployment.yaml
