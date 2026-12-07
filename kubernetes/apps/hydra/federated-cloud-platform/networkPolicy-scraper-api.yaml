@@ -18,7 +18,7 @@ spec:
             matchExpressions:
               - key: app
                 operator: In
-                values: [scrape-aws, scrape-azure, scrape-gcp, scrape-hetzner]
+                values: [scrape-aws, scrape-azure, scrape-gcp, scrape-hetzner, scrape-stackit, scrape-otc, scrape-scaleway]
         - podSelector:
             matchLabels: { app: public-api }
         - podSelector:
