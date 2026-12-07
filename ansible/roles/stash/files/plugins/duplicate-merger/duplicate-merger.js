@@ -72,6 +72,9 @@
     .dm-modal h5 { margin-top: 1rem; }
     .dm-modal pre { background: #1b2a35; padding: .5rem; max-height: 14rem; overflow: auto; white-space: pre-wrap; }
     .dm-modal .dm-del { color: #ff8a8a; }
+    .dm-files-sum { margin: .75rem 0; font-size: .85em; overflow-wrap: anywhere; }
+    .dm-files-sum .dm-badge { display: inline; }
+    .dm-result { margin: .5rem 0; padding: .5rem .75rem; border-left: 4px solid #137cbd; background: rgba(19, 124, 189, .2); font-family: SFMono-Regular, Menlo, Consolas, monospace; overflow-wrap: anywhere; }
     .dm-modal .dm-manual { color: #f0ad4e; }
     .dm-modal label { display: block; }
     .dm-opts { margin: .25rem 0 .75rem; }
@@ -142,10 +145,8 @@
   const checked = new Map(); // file id -> not on the disk
   const missingPill = (name) => el('span', { className: 'dm-band dm-band-very-low', textContent: name ? `file missing: ${name}` : 'file missing', title: 'Stash lists this file, but it is not on the disk. It cannot be kept.' });
 
-  const describe = (c) => {
-    const f = c.file;
-    return `${f.path} - ${f.width}x${f.height}, ${Math.round(f.frame_rate || 0)} fps, ${Math.round((f.bit_rate || 0) / 1000)} kb/s, ${(f.size / 1e6).toFixed(0)} MB`;
-  };
+  const specs = (f) => `${f.width}x${f.height}, ${Math.round(f.frame_rate || 0)} fps, ${Math.round((f.bit_rate || 0) / 1000)} kb/s, ${(f.size / 1e6).toFixed(0)} MB`;
+  const describe = (c) => `${c.file.path} - ${specs(c.file)}`;
 
   const fmtEta = (s) => (s >= 3600 ? `${Math.floor(s / 3600)} h ${Math.round((s % 3600) / 60)} min` : s >= 60 ? `${Math.round(s / 60)} min` : `${Math.round(s)} s`);
 
@@ -210,14 +211,15 @@
     }
   }
 
-  // The Keep and Delete lines of a dialog; the first file is kept. The part of a name that differs from the others is underlined.
-  function keepAndDelete(files) {
+  // The files of a dialog in small print, one line each; the first file is kept. The full path is the tooltip.
+  // The part of a name that differs from the others is underlined.
+  function filesSummary(files) {
     const diffs = nameDifferences(files.map((f) => f.basename));
-    const lines = files.map((f, i) => el('div', { className: i ? 'dm-del' : '' }, paint(describe({ file: f }), diffMarks(diffs[i], f.path.length - f.basename.length))));
-    return [el('h5', { textContent: 'Keep' }), lines[0], el('h5', { textContent: 'Delete' }), ...lines.slice(1)];
+    return el('div', { className: 'dm-files-sum' }, files.map((f, i) => el('div', { className: i ? 'dm-del' : '', title: f.path },
+      el('b', { textContent: i ? 'Delete ' : 'Keep ' }), paint(f.basename, diffMarks(diffs[i])), el('span', { className: 'dm-badge', textContent: ` - ${specs(f)}` }))));
   }
 
-  let studios;
+  let studios; // read once for each load of the page
   const studioList = () => (studios ||= gql(Q.studios)
     .then((d) => d.findStudios.studios)
     .catch((e) => { studios = null; throw e; }));
@@ -275,12 +277,12 @@
     const dirs = distinct((f) => dirOf(f.path)).filter((f) => dirOf(f.path) !== dirOf(keep.path));
     const named = (o) => ({ stem: o.stem, nameFrom: { basename: o.stem + keepExt } });
     Object.assign(choice, { title: names[0].stem, nameFrom: named(names[0]).nameFrom });
-    const preview = el('div', { className: 'dm-badge' });
+    const preview = el('div', { className: 'dm-result' });
     const warn = el('div', { className: 'dm-manual' });
     let checks = 0;
     const show = () => {
       const m = moveInput(keep, choice.nameFrom, choice.folderFrom);
-      preview.textContent = `The kept file ends up at ${m ? `${m.destination_folder}/${m.destination_basename || keep.basename}` : keep.path}, with the scene title "${choice.title}"`;
+      preview.replaceChildren(el('b', { textContent: 'Result' }), el('div', { textContent: m ? `${m.destination_folder}/${m.destination_basename || keep.basename}` : keep.path }), el('div', { className: 'dm-badge', textContent: `Scene title: ${choice.title}` }));
       const seq = ++checks; // an answer for an older choice is ignored
       targetTaken(keep, m, others.map((f) => f.id), gql).then((path) => {
         if (seq !== checks) return;
@@ -369,9 +371,9 @@
 
     close = dialog('Merge into the kept file, delete the rest', [
       auto.manual ? el('p', { className: 'dm-manual', textContent: `Check this group: ${auto.manual}.` }) : '',
-      ...keepAndDelete([keeper.file, ...losers.map((c) => c.file)]),
-      asked.length ? el('div', {}, el('h5', { textContent: 'Values that differ' }), conflictUi) : '',
       mv.node,
+      filesSummary([keeper.file, ...losers.map((c) => c.file)]),
+      asked.length ? el('div', {}, el('h5', { textContent: 'Values that differ' }), conflictUi) : '',
       meta.node,
       needReview ? el('label', {}, review, ' I checked the choices above') : '',
       el('div', { style: 'margin-top:1rem' }, run, ' ', closeButton(() => close())),
@@ -532,8 +534,8 @@
       }
     };
     close = dialog(`Scene ${scene.id}: keep one file`, [
-      ...keepAndDelete([keep, ...scene.files.filter((f) => f.id !== keepFileId)]),
       mv.node,
+      filesSummary([keep, ...scene.files.filter((f) => f.id !== keepFileId)]),
       meta.node,
       el('div', { style: 'margin-top:1rem' }, run, ' ', closeButton(() => close())),
       log], false, () => meta.dispose());
