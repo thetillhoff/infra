@@ -17,14 +17,3 @@ data:
             annotations:
               summary: "A scraper created a datacenter that no region rule covers"
               description: "Find its name in the public-api logs (`datacenter without a region rule`), add a rule in services/backend/api/datacenter/region.go. public-api moves the datacenter at its next start."
-  tape.yaml: |
-    groups:
-      - name: tape
-        rules:
-          - alert: TapeTicketShowCaptured
-            expr: sum by (container) (count_over_time({namespace="tape"} |= "ERROR ticket_show_capture" [1h])) > 0
-            labels:
-              severity: error
-            annotations:
-              summary: "tape logged a ticket show: its price field is still unknown"
-              description: "No harm, the show only counts no tokens. Within 30 days (log retention), query Loki for {namespace=\"tape\"} |= \"ticket_show_data\" and give the lines to Claude. See tracker/README.md in tape."
