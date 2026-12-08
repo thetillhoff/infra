@@ -71,7 +71,7 @@ Route `/review` (the server reserves `/plugin/*` for plugin assets and answers 4
 
 - The player uses the stream of Stash. A click on the sprite strip seeks.
 - The scene shows its file name, path, duration, resolution and bit rate.
-- The bottom bar shows the decision keys. A label shows its key, like "Tags (T)". The list of all keys is always on the page, below the bar. `?` shows it as an overlay.
+- The bottom bar shows the decision keys. A label shows its key, like "Tags (T)". The list of all keys is always on the page, below the bar.
 - The next two or three scenes preload: scene data, sprite image, and the video metadata.
 
 ## Keys
@@ -92,7 +92,6 @@ Hotkeys work when no text field has focus. In a field, letters type. `Esc` or `E
 | `R` | Rewatch from the start |
 | `Space` | Play or pause |
 | `V` | Open the review page |
-| `?` | Show all keys |
 
 ## Staged deletion
 

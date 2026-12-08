@@ -44,7 +44,6 @@
     .nvr-notice { margin-top: .75rem; padding: .5rem .75rem; border: 1px solid #db3737; border-radius: 3px; color: #ff7373; }
     .nvr-overlay { position: fixed; inset: 0; background: rgba(0,0,0,.7); z-index: 2000; overflow: auto; }
     .nvr-modal { background: #30404d; color: #fff; max-width: 700px; margin: 6vh auto; padding: 1.5rem; border-radius: 6px; }
-    .nvr-modal td, .nvr-modal th { padding: .15rem .8rem .15rem 0; text-align: left; }
     .nvr-staged td, .nvr-staged th { padding: .3rem .8rem .3rem 0; vertical-align: top; text-align: left; }
   ` }));
 
@@ -73,7 +72,7 @@
     root.append(page);
     let video = null;
     let busy = false;
-    let overlay = null; // { close } while the help or review page is open
+    let overlay = null; // { close } while the review page is open
     const handlers = {}; // key -> function, filled below
 
     const notice = el('div', { className: 'nvr-notice', role: 'alert', hidden: true });
@@ -142,14 +141,13 @@
       el('button', { className: 'btn btn-success', textContent: 'Favorite (F)', onclick: () => handlers.f() }),
       el('button', { className: 'btn btn-primary', textContent: 'Keep (K)', onclick: () => handlers.k() }),
       el('button', { className: 'btn btn-danger', textContent: 'Delete (D)', onclick: () => handlers.d() }),
-      el('button', { className: 'btn btn-secondary', textContent: 'Next (N)', onclick: () => handlers.n() }),
-      el('button', { className: 'btn btn-secondary', textContent: 'Help (?)', onclick: () => handlers['?']?.() }));
+      el('button', { className: 'btn btn-secondary', textContent: 'Next (N)', onclick: () => handlers.n() }));
 
     const KEYS = [
       ['F', 'Favorite: 5 stars, organized, next'], ['K', 'Keep: organized, next'], ['D', 'Stage for deletion, next'],
       ['N', 'Next, no decision'], ['B', 'Back, undo the last decision'], ['T / P / S', 'Tags, performers, studio'],
       ['0 - 9', 'Seek to 0% - 90%'], ['J / Shift+J', 'Seek 5% forward / back'], ['Left / Right', 'Seek 5 s back / forward'],
-      ['R', 'Rewatch from the start'], ['Space', 'Play or pause'], ['V', 'Review page'], ['Esc', 'Close a field or an overlay'], ['?', 'This help'],
+      ['R', 'Rewatch from the start'], ['Space', 'Play or pause'], ['V', 'Review page'], ['Esc', 'Close a field or an overlay'],
     ];
     const keyList = el('dl', { className: 'nvr-keys' }, KEYS.map(([k, d]) => el('div', {}, el('dt', { textContent: k }), el('dd', { textContent: d }))));
 
@@ -207,7 +205,7 @@
       input.focus();
     }
 
-    // ---- review page and help ---------------------------------------------------------------
+    // ---- review page ------------------------------------------------------------------------
     const fmtSize = (n) => (n >= 2 ** 30 ? `${(n / 2 ** 30).toFixed(2)} GiB` : n >= 2 ** 20 ? `${(n / 2 ** 20).toFixed(0)} MiB` : `${(n / 2 ** 10).toFixed(0)} KiB`);
 
     function closeOverlay() { overlay?.node.remove(); overlay = null; }
@@ -216,13 +214,6 @@
       const node = el('div', { className: 'nvr-overlay' }, el('div', { className: 'nvr-modal' }, kids));
       page.append(node);
       overlay = { name, node };
-    }
-
-    function showHelp() {
-      if (overlay?.name === 'help') { closeOverlay(); return; }
-      openOverlay('help', el('h4', { textContent: 'Keys' }),
-        el('table', {}, el('tbody', {}, KEYS.map(([k, d]) => el('tr', {}, el('th', { textContent: k }), el('td', { textContent: d }))))),
-        el('button', { className: 'btn btn-secondary mt-3', textContent: 'Close (Esc)', onclick: closeOverlay }));
     }
 
     async function showStaged() {
@@ -272,7 +263,6 @@
       ArrowLeft: () => seekBy(-SEEK_SECONDS),
       ArrowRight: () => seekBy(SEEK_SECONDS),
       v: () => act(showStaged),
-      '?': showHelp,
     });
     for (let d = 0; d <= 9; d++) handlers[String(d)] = () => { if (video) video.currentTime = duration() * d / 10; };
 
@@ -286,7 +276,7 @@
       if (e.ctrlKey || e.metaKey || e.altKey) return;
       if (e.target.closest?.('input, textarea, select, [contenteditable]')) return;
       if (overlay) { // only the page keys work on top of an overlay
-        if (e.key === 'Escape' || e.key.toLowerCase() === 'v' || e.key === '?') { e.preventDefault(); e.stopImmediatePropagation(); if (e.key === 'Escape') closeOverlay(); else handlers[e.key.toLowerCase()](); }
+        if (e.key === 'Escape' || e.key.toLowerCase() === 'v') { e.preventDefault(); e.stopImmediatePropagation(); if (e.key === 'Escape') closeOverlay(); else handlers[e.key.toLowerCase()](); }
         return;
       }
       const h = handlers[e.key] ?? handlers[e.key.toLowerCase()];
