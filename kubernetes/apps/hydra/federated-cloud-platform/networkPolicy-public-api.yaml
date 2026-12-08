@@ -23,7 +23,7 @@ spec:
             matchExpressions:
               - key: app
                 operator: In
-                values: [scrape-aws, scrape-azure, scrape-gcp, scrape-hetzner, spot-azure, spot-aws]
+                values: [scrape-aws, scrape-azure, scrape-gcp, scrape-hetzner, scrape-stackit, scrape-otc, scrape-scaleway, spot-azure, spot-aws]
         - podSelector:
             matchLabels: { app: exchange-rate }
         - podSelector:

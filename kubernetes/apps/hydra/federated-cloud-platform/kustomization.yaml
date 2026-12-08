@@ -20,6 +20,9 @@ resources:
 - serviceAccount-scraper-azure.yaml
 - serviceAccount-scraper-gcp.yaml
 - serviceAccount-scraper-hetzner.yaml
+- serviceAccount-scraper-stackit.yaml
+- serviceAccount-scraper-otc.yaml
+- serviceAccount-scraper-scaleway.yaml
 - serviceAccount-scraper-api.yaml
 
 - postgres.yaml
@@ -31,6 +34,9 @@ resources:
 - scrape-azure.yaml
 - scrape-gcp.yaml
 - scrape-hetzner.yaml
+- scrape-stackit.yaml
+- scrape-otc.yaml
+- scrape-scaleway.yaml
 - spot-azure.yaml
 - spot-aws.yaml
 - exchange-rate.yaml
@@ -67,6 +73,9 @@ resources:
 - imageRepository-scrape-azure.yaml
 - imageRepository-scrape-gcp.yaml
 - imageRepository-scrape-hetzner.yaml
+- imageRepository-scrape-stackit.yaml
+- imageRepository-scrape-otc.yaml
+- imageRepository-scrape-scaleway.yaml
 - imageRepository-spot-azure.yaml
 - imageRepository-spot-aws.yaml
 - imageRepository-migrations.yaml
@@ -79,6 +88,9 @@ resources:
 - imagePolicy-scrape-azure.yaml
 - imagePolicy-scrape-gcp.yaml
 - imagePolicy-scrape-hetzner.yaml
+- imagePolicy-scrape-stackit.yaml
+- imagePolicy-scrape-otc.yaml
+- imagePolicy-scrape-scaleway.yaml
 - imagePolicy-spot-azure.yaml
 - imagePolicy-spot-aws.yaml
 - imagePolicy-migrations.yaml
