@@ -37,6 +37,10 @@
     .nvr-field-input li { padding: .2rem .6rem; cursor: pointer; white-space: nowrap; }
     .nvr-field-input li.nvr-sel { background: #137cbd; }
     .nvr-bar { display: flex; gap: .5rem; flex-wrap: wrap; }
+    .nvr-keys { display: grid; grid-template-columns: repeat(auto-fill, minmax(17rem, 1fr)); gap: .2rem 1rem; margin: 1rem 0 0; font-size: .9em; }
+    .nvr-keys div { display: flex; gap: .5rem; }
+    .nvr-keys dt { min-width: 6.5rem; }
+    .nvr-keys dd { margin: 0; }
     .nvr-notice { margin-top: .75rem; padding: .5rem .75rem; border: 1px solid #db3737; border-radius: 3px; color: #ff7373; }
     .nvr-overlay { position: fixed; inset: 0; background: rgba(0,0,0,.7); z-index: 2000; overflow: auto; }
     .nvr-modal { background: #30404d; color: #fff; max-width: 700px; margin: 6vh auto; padding: 1.5rem; border-radius: 6px; }
@@ -141,7 +145,15 @@
       el('button', { className: 'btn btn-secondary', textContent: 'Next (N)', onclick: () => handlers.n() }),
       el('button', { className: 'btn btn-secondary', textContent: 'Help (?)', onclick: () => handlers['?']?.() }));
 
-    page.append(header, body, bar, notice);
+    const KEYS = [
+      ['F', 'Favorite: 5 stars, organized, next'], ['K', 'Keep: organized, next'], ['D', 'Stage for deletion, next'],
+      ['N', 'Next, no decision'], ['B', 'Back, undo the last decision'], ['T / P / S', 'Tags, performers, studio'],
+      ['0 - 9', 'Seek to 0% - 90%'], ['J / Shift+J', 'Seek 5% forward / back'], ['Left / Right', 'Seek 5 s back / forward'],
+      ['R', 'Rewatch from the start'], ['Space', 'Play or pause'], ['V', 'Review page'], ['Esc', 'Close a field or an overlay'], ['?', 'This help'],
+    ];
+    const keyList = el('dl', { className: 'nvr-keys' }, KEYS.map(([k, d]) => el('div', {}, el('dt', { textContent: k }), el('dd', { textContent: d }))));
+
+    page.append(header, body, bar, notice, keyList);
 
     // ---- fields (T, P, S) ---------------------------------------------------------------------
     const FIND = { tags: 'findTags', performers: 'findPerformers', studio: 'findStudios' };
@@ -196,12 +208,6 @@
     }
 
     // ---- review page and help ---------------------------------------------------------------
-    const KEYS = [
-      ['F', 'Favorite: 5 stars, organized, next'], ['K', 'Keep: organized, next'], ['D', 'Stage for deletion, next'],
-      ['N', 'Next, no decision'], ['B', 'Back, undo the last decision'], ['T / P / S', 'Tags, performers, studio'],
-      ['0 - 9', 'Seek to 0% - 90%'], ['J / Shift+J', 'Seek 10% forward / back'], ['Left / Right', 'Seek 5 s back / forward'],
-      ['R', 'Rewatch from the start'], ['Space', 'Play or pause'], ['V', 'Review page'], ['?', 'This help'],
-    ];
     const fmtSize = (n) => (n >= 2 ** 30 ? `${(n / 2 ** 30).toFixed(2)} GiB` : n >= 2 ** 20 ? `${(n / 2 ** 20).toFixed(0)} MiB` : `${(n / 2 ** 10).toFixed(0)} KiB`);
 
     function closeOverlay() { overlay?.node.remove(); overlay = null; }
@@ -261,8 +267,8 @@
       b: () => act(async () => { await review.back(); drawScene(); }),
       r: () => { if (video) { video.currentTime = 0; video.play(); } },
       ' ': () => { if (video) (video.paused ? video.play() : video.pause()); },
-      j: () => seekBy(0.1, true),
-      J: () => seekBy(-0.1, true),
+      j: () => seekBy(0.05, true),
+      J: () => seekBy(-0.05, true),
       ArrowLeft: () => seekBy(-SEEK_SECONDS),
       ArrowRight: () => seekBy(SEEK_SECONDS),
       v: () => act(showStaged),

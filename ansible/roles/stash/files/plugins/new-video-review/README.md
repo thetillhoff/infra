@@ -14,7 +14,7 @@ The queue runs from the scene with the largest total file size to the smallest. 
 
 ## Keys
 
-Press `?` on the page for the list of keys. A key does nothing while a text field has focus.
+The page lists all keys below the buttons, and `?` shows the same list as an overlay. A key does nothing while a text field has focus.
 
 ## Delete
 
