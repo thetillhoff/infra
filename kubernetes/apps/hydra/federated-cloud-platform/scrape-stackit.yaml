@@ -38,7 +38,7 @@ spec:
                   drop: ["ALL"]
           containers:
             - name: scrape-stackit
-              image: ghcr.io/thetillhoff/federated-cloud-platform/scrape-stackit:0 # {"$imagepolicy": "federated-cloud-platform:fcp-scrape-stackit"}
+              image: ghcr.io/thetillhoff/federated-cloud-platform/scrape-stackit:81 # {"$imagepolicy": "federated-cloud-platform:fcp-scrape-stackit"}
               securityContext:
                 allowPrivilegeEscalation: false
                 capabilities:
