@@ -30,6 +30,7 @@ const clusterDnsNames = [
   `webscan.${domain}`,
   `wedding.${domain}`,
   `cloud.${domain}`, // federated-cloud-platform public marketplace
+  `rahoff.${domain}`,
   // "logs.thetillhoff.de",
 ];
 

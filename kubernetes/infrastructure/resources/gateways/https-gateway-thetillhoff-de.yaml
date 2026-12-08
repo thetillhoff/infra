@@ -76,3 +76,14 @@ spec:
         mode: Terminate
         certificateRefs:
           - name: cloud-thetillhoff-de-tls-certificate
+    - name: rahoff-thetillhoff-de
+      hostname: "rahoff.thetillhoff.de"
+      port: 443
+      protocol: HTTPS
+      allowedRoutes:
+        namespaces:
+          from: All
+      tls:
+        mode: Terminate
+        certificateRefs:
+          - name: rahoff-thetillhoff-de-tls-certificate
