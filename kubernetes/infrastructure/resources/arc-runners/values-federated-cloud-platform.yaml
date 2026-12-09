@@ -1,2 +1,15 @@
 githubConfigUrl: https://github.com/thetillhoff/federated-cloud-platform
 runnerScaleSetName: hydra-federated-cloud-platform
+# One push starts 19 jobs. Reopen if a node runs short of memory during builds.
+maxRunners: 4
+
+template:
+  spec:
+    # Counts the runners of all scale sets. Soft, so that a job never waits for a node.
+    topologySpreadConstraints:
+      - maxSkew: 1
+        topologyKey: kubernetes.io/hostname
+        whenUnsatisfiable: ScheduleAnyway
+        labelSelector:
+          matchLabels:
+            app.kubernetes.io/component: runner
