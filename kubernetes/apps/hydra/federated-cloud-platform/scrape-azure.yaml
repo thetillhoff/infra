@@ -38,7 +38,7 @@ spec:
                   drop: ["ALL"]
           containers:
             - name: scrape-azure
-              image: ghcr.io/thetillhoff/federated-cloud-platform/scrape-azure:82 # {"$imagepolicy": "federated-cloud-platform:fcp-scrape-azure"}
+              image: ghcr.io/thetillhoff/federated-cloud-platform/scrape-azure:83 # {"$imagepolicy": "federated-cloud-platform:fcp-scrape-azure"}
               securityContext:
                 allowPrivilegeEscalation: false
                 capabilities:
