@@ -38,7 +38,7 @@ spec:
                   drop: ["ALL"]
           containers:
             - name: scrape-scaleway
-              image: ghcr.io/thetillhoff/federated-cloud-platform/scrape-scaleway:82 # {"$imagepolicy": "federated-cloud-platform:fcp-scrape-scaleway"}
+              image: ghcr.io/thetillhoff/federated-cloud-platform/scrape-scaleway:83 # {"$imagepolicy": "federated-cloud-platform:fcp-scrape-scaleway"}
               securityContext:
                 allowPrivilegeEscalation: false
                 capabilities:
