@@ -57,7 +57,7 @@ Route `/review` (the server reserves `/plugin/*` for plugin assets and answers 4
 
 ```text
 +--------------------------------------------------+
-| 14 / 212     [Back]   [Review & submit (3 del.)] |
+| 14 / 212     [Back]                              |
 +--------------------------------------------------+
 |                 video player                     |
 +--------------------------------------------------+
@@ -66,11 +66,14 @@ Route `/review` (the server reserves `/plugin/*` for plugin assets and answers 4
 | Tags (T): [x] [+]   Performers (P): [x] [+]      |
 | Studio (S): [x]     Rating: * * * * *            |
 |  F favorite   K keep   D delete   N next   B back|
+|  [########## Review & submit (3 del.) ########## ]|
+|  list of keys                                    |
 +--------------------------------------------------+
 ```
 
 - The player uses the stream of Stash. A click on the sprite strip seeks.
 - The scene shows its file name, path, duration, resolution and bit rate.
+- "Review & submit" is a wide blue button below the decision buttons, so the user does not overlook it.
 - The bottom bar shows the decision keys. A label shows its key, like "Tags (T)". The list of all keys is always on the page, below the bar.
 - The next two or three scenes preload: scene data, sprite image, and the video metadata.
 

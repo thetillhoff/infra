@@ -24,7 +24,7 @@
     .nvr { max-width: 1100px; margin: 1rem auto; padding: 0 1rem; }
     .nvr-head { display: flex; gap: 1rem; align-items: center; margin-bottom: .75rem; }
     .nvr-head .nvr-count { font-weight: bold; margin-right: auto; }
-    .nvr video { width: 100%; max-height: 60vh; background: #000; }
+    .nvr video { width: 100%; max-height: 48vh; background: #000; }
     .nvr-strip { display: flex; gap: 2px; margin: .5rem 0; overflow: hidden; }
     .nvr-strip div { flex: 1 1 0; cursor: pointer; background-repeat: no-repeat; opacity: .85; }
     .nvr-strip div:hover { opacity: 1; outline: 2px solid #fff; }
@@ -37,6 +37,7 @@
     .nvr-field-input li { padding: .2rem .6rem; cursor: pointer; white-space: nowrap; }
     .nvr-field-input li.nvr-sel { background: #137cbd; }
     .nvr-bar { display: flex; gap: .5rem; flex-wrap: wrap; }
+    .nvr-submit { display: block; width: 100%; margin-top: 1rem; font-weight: bold; }
     .nvr-keys { display: grid; grid-template-columns: repeat(auto-fill, minmax(17rem, 1fr)); gap: .2rem 1rem; margin: 1rem 0 0; font-size: .9em; }
     .nvr-keys div { display: flex; gap: .5rem; }
     .nvr-keys dt { min-width: 6.5rem; }
@@ -80,24 +81,27 @@
 
     // ---- scene view ---------------------------------------------------------------------------
     const header = el('div', { className: 'nvr-head' });
+    const submit = el('button', { className: 'btn btn-primary btn-lg nvr-submit', textContent: 'Review & submit (V)', onclick: () => handlers.v?.() });
     const body = el('div');
 
     function drawHeader() {
       const { index, total } = review.position();
-      const submit = el('button', { className: 'btn btn-secondary', textContent: 'Review & submit (V)', onclick: () => handlers.v?.() });
       review.listStaged().then((l) => { submit.textContent = `Review & submit (${l.length} del.) (V)`; }).catch(() => {});
       header.replaceChildren(
         el('span', { className: 'nvr-count', textContent: review.current() ? `${index + 1} / ${total}` : `0 to review (${total} in the queue)` }),
-        el('button', { className: 'btn btn-secondary', textContent: 'Back (B)', onclick: () => act(() => review.back().then(drawScene)) }),
-        submit);
+        el('button', { className: 'btn btn-secondary', textContent: 'Back (B)', onclick: () => act(() => review.back().then(drawScene)) }));
     }
 
     async function drawStrip(scene, strip) {
       try {
         const cues = parseVtt(await (await fetch(scene.paths.vtt)).text());
         const step = Math.max(1, Math.floor(cues.length / 14));
+        // Percent values scale the sheet with the box, which is narrower than a tile.
+        const sheetW = Math.max(...cues.map((c) => c.x + c.w));
+        const sheetH = Math.max(...cues.map((c) => c.y + c.h));
+        const pct = (offset, sheet, tile) => (sheet > tile ? (offset / (sheet - tile)) * 100 : 0);
         cues.filter((_, i) => i % step === 0).forEach((c) => strip.append(el('div', {
-          style: `background-image:url(${scene.paths.sprite});background-position:-${c.x}px -${c.y}px;aspect-ratio:${c.w}/${c.h}`,
+          style: `background-image:url(${scene.paths.sprite});background-size:${(sheetW / c.w) * 100}% ${(sheetH / c.h) * 100}%;background-position:${pct(c.x, sheetW, c.w)}% ${pct(c.y, sheetH, c.h)}%;aspect-ratio:${c.w}/${c.h}`,
           onclick: () => { video.currentTime = c.start; },
         })));
       } catch { /* no sprite for this scene: the strip stays empty */ }
@@ -151,7 +155,7 @@
     ];
     const keyList = el('dl', { className: 'nvr-keys' }, KEYS.map(([k, d]) => el('div', {}, el('dt', { textContent: k }), el('dd', { textContent: d }))));
 
-    page.append(header, body, bar, notice, keyList);
+    page.append(header, body, bar, submit, notice, keyList);
 
     // ---- fields (T, P, S) ---------------------------------------------------------------------
     const FIND = { tags: 'findTags', performers: 'findPerformers', studio: 'findStudios' };
