@@ -20,7 +20,7 @@ spec:
           type: RuntimeDefault
       containers:
       - name: redis
-        image: redis:8.12.1-alpine
+        image: redis:8.12.2-alpine@sha256:1393c3a0ca1888254b6129002eec13320610ba7ca96932c8681d2ecf0cfd4740
         ports:
         - containerPort: 6379
         securityContext:
