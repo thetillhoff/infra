@@ -20,7 +20,7 @@ spec:
       - name: ghcr-pull
       containers:
       - name: rahoff
-        image: ghcr.io/thetillhoff/rahoff.thetillhoff.de:16 # {"$imagepolicy": "rahoff:rahoff"}
+        image: ghcr.io/thetillhoff/rahoff.thetillhoff.de:17 # {"$imagepolicy": "rahoff:rahoff"}
         ports:
         - containerPort: 80
         securityContext:
