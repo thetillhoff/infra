@@ -6,6 +6,7 @@ resources:
 - networkPolicy-default-deny-ingress.yaml
 - networkPolicy-redis.yaml
 - ciliumNetworkPolicy-webscan-from-gateway.yaml
+- ciliumNetworkPolicy-webscan-egress.yaml
 - limitRange-default-memory.yaml
 - serviceAccount-default.yaml
 - deployment-webscan.yaml
