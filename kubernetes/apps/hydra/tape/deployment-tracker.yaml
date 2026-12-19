@@ -54,10 +54,10 @@ spec:
               port: 8080
             periodSeconds: 60
             failureThreshold: 3
-          # Measured with 11 handles: 53Mi memory, 2m CPU.
+          # About 6Mi per handle (200-240Mi at 37 handles). The request fits 50 handles, the limit 100.
           resources:
             requests:
               cpu: 10m
-              memory: 64Mi
+              memory: 384Mi
             limits:
-              memory: 256Mi
+              memory: 768Mi
