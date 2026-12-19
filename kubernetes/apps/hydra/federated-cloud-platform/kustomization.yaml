@@ -23,6 +23,10 @@ resources:
 - serviceAccount-scraper-stackit.yaml
 - serviceAccount-scraper-otc.yaml
 - serviceAccount-scraper-scaleway.yaml
+- serviceAccount-scraper-vultr.yaml
+- serviceAccount-scraper-linode.yaml
+- serviceAccount-scraper-digitalocean.yaml
+- serviceAccount-scraper-oracle.yaml
 - serviceAccount-scraper-api.yaml
 
 - postgres.yaml
@@ -37,6 +41,10 @@ resources:
 - scrape-stackit.yaml
 - scrape-otc.yaml
 - scrape-scaleway.yaml
+- scrape-vultr.yaml
+- scrape-linode.yaml
+- scrape-digitalocean.yaml
+- scrape-oracle.yaml
 - spot-azure.yaml
 - spot-aws.yaml
 - exchange-rate.yaml
@@ -76,6 +84,10 @@ resources:
 - imageRepository-scrape-stackit.yaml
 - imageRepository-scrape-otc.yaml
 - imageRepository-scrape-scaleway.yaml
+- imageRepository-scrape-vultr.yaml
+- imageRepository-scrape-linode.yaml
+- imageRepository-scrape-digitalocean.yaml
+- imageRepository-scrape-oracle.yaml
 - imageRepository-spot-azure.yaml
 - imageRepository-spot-aws.yaml
 - imageRepository-migrations.yaml
@@ -91,6 +103,10 @@ resources:
 - imagePolicy-scrape-stackit.yaml
 - imagePolicy-scrape-otc.yaml
 - imagePolicy-scrape-scaleway.yaml
+- imagePolicy-scrape-vultr.yaml
+- imagePolicy-scrape-linode.yaml
+- imagePolicy-scrape-digitalocean.yaml
+- imagePolicy-scrape-oracle.yaml
 - imagePolicy-spot-azure.yaml
 - imagePolicy-spot-aws.yaml
 - imagePolicy-migrations.yaml
