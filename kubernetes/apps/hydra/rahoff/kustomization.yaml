@@ -5,12 +5,16 @@ resources:
 - namespace.yaml
 - networkPolicy-default-deny-ingress.yaml
 - ciliumNetworkPolicy-rahoff-from-gateway.yaml
+- networkPolicy-db.yaml
 - limitRange-default-memory.yaml
 - serviceAccount-default.yaml
 - ghcr-pull.secret.yaml
 - rahoff-secrets.secret.yaml
+- db.secret.yaml
 
 - pvc.yaml
+- statefulset-db.yaml
+- service-db.yaml
 - deployment.yaml
 - service.yaml
 - httpRoute-http.yaml
