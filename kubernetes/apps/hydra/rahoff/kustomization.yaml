@@ -12,7 +12,6 @@ resources:
 - rahoff-secrets.secret.yaml
 - db.secret.yaml
 
-- pvc.yaml
 - statefulset-db.yaml
 - service-db.yaml
 - deployment.yaml

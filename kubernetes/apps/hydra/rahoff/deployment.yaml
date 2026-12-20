@@ -32,9 +32,6 @@ spec:
           seccompProfile:
             type: RuntimeDefault
         env:
-        # The old SQLite data moves to Postgres at the first start. Remove DATA_DIR, the volume and the PVC afterwards.
-        - name: DATA_DIR
-          value: /data
         - name: DATABASE_URL
           valueFrom:
             secretKeyRef:
@@ -64,10 +61,3 @@ spec:
             port: 80
             path: /healthz
           periodSeconds: 5
-        volumeMounts:
-        - name: data
-          mountPath: /data
-      volumes:
-      - name: data
-        persistentVolumeClaim:
-          claimName: rahoff-data
