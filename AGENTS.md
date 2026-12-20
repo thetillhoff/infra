@@ -159,6 +159,10 @@ GA before bumping; a "next minor" that isn't GA yet (k8s/Talos often lag each ot
 
 Default kubeconfig context may be a local kind cluster, not hydra. Always run `eval "$(task configure-env)"` before any kubectl/flux commands.
 
+### Push is rejected (fetch first)
+
+Flux image automation commits to `main` all day. Run `git pull --no-rebase` before a push; the merge is clean unless you edit an image tag line.
+
 ### Memory limits
 
 3 control-plane nodes (cx43, 8 vCPU / 16 GB), no workers. The `trading` namespace has a ResourceQuota. A namespace with a `LimitRange` (`limitRange-default-memory.yaml`; list: `find kubernetes -name limitRange-default-memory.yaml`) gives a container without limits a 256Mi memory limit. A container that peaks above about 150Mi needs its own `resources`.
