@@ -97,13 +97,14 @@ new cloudflare.Ruleset(
     zoneId: cloudflareZoneId,
     name: "proxied hostnames rate limit",
     description:
-      "Block an IP for 10s after 50 requests/10s to a proxied hostname.",
+      "Block an IP for 10s after 50 requests/10s to a proxied hostname. Static and media files of rahoff do not count.",
     kind: "zone",
     phase: "http_ratelimit",
     rules: [
       {
         description: "Per-IP rate limit for proxied hostnames",
-        expression: `http.host in {${rateLimitHostExpression}}`,
+        // A page of rahoff loads dozens of photos and assets: counted, two page loads in a row hit the limit.
+        expression: `http.host in {${rateLimitHostExpression}} and not (http.host eq "rahoff.${domain}" and (starts_with(http.request.uri.path, "/static/") or starts_with(http.request.uri.path, "/media/")))`,
         action: "block",
         ratelimit: {
           // cf.colo.id is required by Cloudflare: rate-limit counting happens per edge
