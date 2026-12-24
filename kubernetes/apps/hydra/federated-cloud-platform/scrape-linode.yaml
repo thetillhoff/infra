@@ -38,7 +38,7 @@ spec:
                   drop: ["ALL"]
           containers:
             - name: scrape-linode
-              image: ghcr.io/thetillhoff/federated-cloud-platform/scrape-linode:86 # {"$imagepolicy": "federated-cloud-platform:fcp-scrape-linode"}
+              image: ghcr.io/thetillhoff/federated-cloud-platform/scrape-linode:87 # {"$imagepolicy": "federated-cloud-platform:fcp-scrape-linode"}
               securityContext:
                 allowPrivilegeEscalation: false
                 capabilities:
