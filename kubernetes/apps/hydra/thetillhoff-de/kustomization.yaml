@@ -4,6 +4,7 @@ namespace: thetillhoff-de
 resources:
 - namespace.yaml
 - networkPolicy-default-deny-ingress.yaml
+- networkPolicy-egress.yaml
 - ciliumNetworkPolicy-thetillhoff-de-from-gateway.yaml
 - limitRange-default-memory.yaml
 - serviceAccount-default.yaml

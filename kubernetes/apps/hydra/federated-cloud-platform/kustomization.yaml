@@ -55,10 +55,12 @@ resources:
 # networkPolicy-admin-web below denies everything except that proxy.
 - admin-web.yaml
 
-# NetworkPolicy: data/api tiers locked to their real in-cluster callers. The
-# web tier (public-web) is intentionally unrestricted - it is the gateway
-# entrypoint. (The admin-web `from` entry in networkPolicy-backend is inert
-# while admin is undeployed, and ready for when it returns.)
+# NetworkPolicy: default deny, then each tier locked to its real callers. public-web
+# admits only the gateway and may call only public-api. (The admin-web `from` entry
+# in networkPolicy-backend is inert while admin is undeployed, and ready for when it returns.)
+- networkPolicy-default-deny-ingress.yaml
+- ciliumNetworkPolicy-public-web-from-gateway.yaml
+- networkPolicy-public-web-egress.yaml
 - networkPolicy-postgres.yaml
 - networkPolicy-redis.yaml
 - networkPolicy-public-api.yaml

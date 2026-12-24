@@ -1,0 +1,24 @@
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: public-web-egress
+  namespace: federated-cloud-platform
+# The only exposed pod: it proxies to public-api and calls nothing else, so a compromise cannot pivot.
+spec:
+  podSelector:
+    matchLabels: {app: public-web}
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels: {kubernetes.io/metadata.name: kube-system}
+          podSelector:
+            matchLabels: {k8s-app: kube-dns}
+      ports:
+        - {protocol: UDP, port: 53}
+        - {protocol: TCP, port: 53}
+    - to:
+        - podSelector:
+            matchLabels: {app: public-api}
+      ports:
+        - {protocol: TCP, port: 8080}

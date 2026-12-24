@@ -4,6 +4,7 @@ namespace: link-shortener
 resources:
 - namespace.yaml
 - networkPolicy-default-deny-ingress.yaml
+- networkPolicy-egress.yaml
 - ciliumNetworkPolicy-link-shortener-from-gateway.yaml
 - limitRange-default-memory.yaml
 - serviceAccount-default.yaml

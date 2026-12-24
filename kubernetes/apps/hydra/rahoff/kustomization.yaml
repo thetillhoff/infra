@@ -5,6 +5,7 @@ resources:
 - namespace.yaml
 - networkPolicy-default-deny-ingress.yaml
 - ciliumNetworkPolicy-rahoff-from-gateway.yaml
+- ciliumNetworkPolicy-egress.yaml
 - networkPolicy-db.yaml
 - limitRange-default-memory.yaml
 - serviceAccount-default.yaml

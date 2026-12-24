@@ -5,6 +5,7 @@ resources:
 - namespace.yaml
 - networkPolicy-default-deny-ingress.yaml
 - ciliumNetworkPolicy-wedding-website-from-gateway.yaml
+- ciliumNetworkPolicy-egress.yaml
 - limitRange-default-memory.yaml
 - serviceAccount-default.yaml
 - ghcr-pull.secret.yaml
