@@ -350,7 +350,7 @@ alertmanager:
       routes:
         - receiver: email-firing-only
           matchers:
-            - alertname=~"Fcp.*"
+            - alertname=~"Fcp.*|ContainerOOMKilled"
     receivers:
       - name: email
         email_configs:
