@@ -47,8 +47,8 @@ serverFiles:
             labels:
               severity: error
             annotations:
-              summary: "{{ $labels.kind }} {{ $labels.name }} is not ready"
-              description: "Run `flux get {{ $labels.kind | toLower }}s -A` for the reason."
+              summary: "{{ $labels.kind }} {{ $labels.exported_namespace }}/{{ $labels.name }} is not ready"
+              description: "{{ with printf \"flux_resource_info{kind='%s',exported_namespace='%s',name='%s'}\" .Labels.kind .Labels.exported_namespace .Labels.name | query }}Reason: {{ . | first | label \"reason\" }}. {{ end }}Run `kubectl describe {{ $labels.kind | toLower }} -n {{ $labels.exported_namespace }} {{ $labels.name }}` for the message."
       - name: workloads
         rules:
           - alert: WorkloadUnavailable
@@ -61,6 +61,7 @@ serverFiles:
               severity: error
             annotations:
               summary: "{{ $labels.deployment }}{{ $labels.statefulset }}{{ $labels.daemonset }} in {{ $labels.namespace }} has unavailable replicas"
+              description: "Run `kubectl get pods -n {{ $labels.namespace }}` and `kubectl describe` on the pod that is not Ready."
           - alert: PodCrashLooping
             expr: max by (namespace, pod, container) (kube_pod_container_status_waiting_reason{reason="CrashLoopBackOff"}) == 1
             for: 10m
@@ -68,6 +69,7 @@ serverFiles:
               severity: error
             annotations:
               summary: "{{ $labels.pod }} ({{ $labels.container }}) in {{ $labels.namespace }} is crash looping"
+              description: "{{ with printf \"kube_pod_container_status_last_terminated_reason{namespace='%s',pod='%s',container='%s'} == 1\" .Labels.namespace .Labels.pod .Labels.container | query }}Last exit reason: {{ . | first | label \"reason\" }}. {{ end }}Run `kubectl logs -n {{ $labels.namespace }} {{ $labels.pod }} -c {{ $labels.container }} --previous`."
           - alert: PodRestartLoop
             expr: max by (namespace, pod, container) (increase(kube_pod_container_status_restarts_total[10m])) > 3
             for: 10m
@@ -75,6 +77,7 @@ serverFiles:
               severity: error
             annotations:
               summary: "{{ $labels.pod }} ({{ $labels.container }}) in {{ $labels.namespace }} restarted {{ $value | humanize }} times in 10 minutes"
+              description: "{{ with printf \"kube_pod_container_status_last_terminated_reason{namespace='%s',pod='%s',container='%s'} == 1\" .Labels.namespace .Labels.pod .Labels.container | query }}Last exit reason: {{ . | first | label \"reason\" }}. {{ end }}Run `kubectl logs -n {{ $labels.namespace }} {{ $labels.pod }} -c {{ $labels.container }} --previous`."
           - alert: ContainerOOMKilled
             expr: |
               max by (namespace, pod, container) (increase(kube_pod_container_status_restarts_total[15m])) > 0
@@ -91,6 +94,7 @@ serverFiles:
               severity: error
             annotations:
               summary: "{{ $labels.pod }} in {{ $labels.namespace }} is pending for more than 5 minutes"
+              description: "Run `kubectl describe pod -n {{ $labels.namespace }} {{ $labels.pod }}`: the events name the reason (no node fits, volume not bound, image not pullable)."
       - name: nodes
         rules:
           - alert: NodeNotReady
@@ -100,6 +104,7 @@ serverFiles:
               severity: error
             annotations:
               summary: "Node {{ $labels.node }} is not Ready"
+              description: "Run `kubectl describe node {{ $labels.node }}`. If the Talos API does not answer, hard reset the server with `hcloud server reset`."
           - alert: NodeHighCPU
             expr: 100 - (avg by (instance) (rate(node_cpu_seconds_total{mode="idle"}[5m])) * 100) > 80
             for: 5m
@@ -107,6 +112,7 @@ serverFiles:
               severity: warning
             annotations:
               summary: "CPU usage on {{ $labels.instance }} is {{ $value | humanize }}%"
+              description: "Run `kubectl top pods -A --sort-by=cpu` to find the cause. The instance is the node IP (`kubectl get nodes -o wide`)."
           - alert: NodeHighMemory
             expr: (1 - node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes) * 100 > 85
             for: 5m
@@ -114,6 +120,7 @@ serverFiles:
               severity: warning
             annotations:
               summary: "Memory usage on {{ $labels.instance }} is {{ $value | humanize }}%"
+              description: "Run `kubectl top pods -A --sort-by=memory` to find the cause. The instance is the node IP (`kubectl get nodes -o wide`)."
           - alert: NodeDiskFull
             expr: (1 - node_filesystem_avail_bytes{fstype!~"tmpfs|overlay"} / node_filesystem_size_bytes{fstype!~"tmpfs|overlay"}) * 100 > 85
             for: 5m
@@ -121,6 +128,7 @@ serverFiles:
               severity: warning
             annotations:
               summary: "Disk {{ $labels.mountpoint }} on {{ $labels.instance }} is {{ $value | humanize }}% full"
+              description: "The instance is the node IP (`kubectl get nodes -o wide`). Device: {{ $labels.device }}."
       - name: monitoring
         rules:
           - alert: TargetDown
@@ -130,6 +138,7 @@ serverFiles:
               severity: warning
             annotations:
               summary: "Prometheus cannot scrape {{ $labels.job }} target {{ $labels.instance }}"
+              description: "Check that the target runs and that a NetworkPolicy admits Prometheus. Open Prometheus /targets for the scrape error."
       - name: storage
         rules:
           - alert: PersistentVolumeClaimPending
@@ -139,6 +148,7 @@ serverFiles:
               severity: error
             annotations:
               summary: "PVC {{ $labels.namespace }}/{{ $labels.persistentvolumeclaim }} is pending for more than 5 minutes"
+              description: "Run `kubectl describe pvc -n {{ $labels.namespace }} {{ $labels.persistentvolumeclaim }}`: the events name the reason (Longhorn, no space, missing StorageClass)."
           # The Prometheus PVC is excluded: `server.retentionSize` keeps it at about 90% by design.
           - alert: PersistentVolumeFull
             expr: max by (namespace, persistentvolumeclaim) (kubelet_volume_stats_used_bytes{persistentvolumeclaim!="prometheus-server"} / kubelet_volume_stats_capacity_bytes) * 100 > 85
@@ -147,14 +157,20 @@ serverFiles:
               severity: warning
             annotations:
               summary: "PVC {{ $labels.namespace }}/{{ $labels.persistentvolumeclaim }} is {{ $value | humanize }}% full"
+              description: "Grow the PVC (`spec.resources.requests.storage`, Longhorn expands online) or delete data before it fills."
           # The StorageClass retains PVs, so a deleted PVC leaves a Released PV and its Longhorn volume.
           - alert: PersistentVolumeReleased
-            expr: max by (persistentvolume) (kube_persistentvolume_status_phase{phase="Released"}) == 1
+            expr: |
+              max by (persistentvolume, claim_namespace, name) (
+                (kube_persistentvolume_status_phase{phase="Released"} == 1)
+                * on (persistentvolume) group_left (name, claim_namespace) kube_persistentvolume_claim_ref
+              )
             for: 1h
             labels:
               severity: warning
             annotations:
-              summary: "PV {{ $labels.persistentvolume }} is Released: delete it and its Longhorn volume, or reuse it"
+              summary: "PV {{ $labels.persistentvolume }} is Released: its PVC {{ $labels.claim_namespace }}/{{ $labels.name }} was deleted"
+              description: "{{ with printf \"kube_persistentvolume_capacity_bytes{persistentvolume='%s'}\" .Labels.persistentvolume | query }}Size: {{ . | first | value | humanize1024 }}B. {{ end }}The Longhorn volume has the same name as the PV. Delete the PV and the volume (`kubernetes` skill, references/longhorn.md), or reuse the PV."
           # longhorn_volume_robustness: 1 healthy, 2 degraded, 3 faulted.
           - alert: LonghornVolumeNotHealthy
             expr: max by (volume, pvc_namespace, pvc) (longhorn_volume_robustness) > 1
@@ -162,7 +178,8 @@ serverFiles:
             labels:
               severity: error
             annotations:
-              summary: "Longhorn volume {{ $labels.volume }} ({{ $labels.pvc_namespace }}/{{ $labels.pvc }}) is degraded or faulted"
+              summary: "Longhorn volume {{ $labels.volume }} (PVC {{ $labels.pvc_namespace }}/{{ $labels.pvc }}) is {{ if eq ($value | printf \"%.0f\") \"2\" }}degraded{{ else }}faulted{{ end }}"
+              description: "Run `kubectl get replicas.longhorn.io -n longhorn-system -l longhornvolume={{ $labels.volume }}` to see the failed replica."
           # The RecurringJob `daily` backs up every volume at 05:40, so a volume past 26 hours missed
           # a run. A rule on failed Backup objects would keep firing after a later backup succeeds.
           # A detached volume (its app is scaled to 0) gets no backup, and nothing writes to it.
@@ -176,7 +193,8 @@ serverFiles:
             labels:
               severity: error
             annotations:
-              summary: "Longhorn volume {{ $labels.volume }} ({{ $labels.pvc_namespace }}/{{ $labels.pvc }}) has no backup for more than 26 hours"
+              summary: "Longhorn volume {{ $labels.volume }} ({{ $labels.pvc_namespace }}/{{ $labels.pvc }}) has no backup for {{ $value | humanizeDuration }}"
+              description: "The daily RecurringJob runs at 05:40. Run `kubectl get backups.longhorn.io -n longhorn-system` and check the backup target."
           - alert: LonghornBackupTargetUnavailable
             expr: max by (backup_target) (longhorn_backup_target_status{condition="unavailable"}) == 1
             for: 30m
@@ -217,16 +235,18 @@ serverFiles:
               severity: error
             annotations:
               summary: "Certificate {{ $labels.namespace }}/{{ $labels.name }} is not Ready"
+              description: "Run `kubectl describe certificate -n {{ $labels.namespace }} {{ $labels.name }}` and check its CertificateRequest and Order."
       - name: network
         rules:
           # Policy denies are expected (default-deny namespaces, node firewall); other drop reasons point to a fault.
           - alert: CiliumHighDropRate
-            expr: sum by (reason) (rate(cilium_drop_count_total{reason!~"Policy denied|Unsupported L3 protocol"}[10m])) > 1
+            expr: sum by (reason, instance) (rate(cilium_drop_count_total{reason!~"Policy denied|Unsupported L3 protocol"}[10m])) > 1
             for: 15m
             labels:
               severity: warning
             annotations:
-              summary: "Cilium drops {{ $value | humanize }} packets/s with reason '{{ $labels.reason }}'"
+              summary: "Cilium drops {{ $value | humanize }} packets/s with reason '{{ $labels.reason }}' on {{ $labels.instance }}"
+              description: "The instance is the node IP (`kubectl get nodes -o wide`). Run `kubectl exec -n kube-system ds/cilium -- cilium-dbg monitor --type drop` there."
       - name: federated-cloud-platform
         rules:
           # The spot jobs have their own rule below.
@@ -260,7 +280,8 @@ serverFiles:
             labels:
               severity: error
             annotations:
-              summary: "CronJob {{ $labels.cronjob }} in federated-cloud-platform has no successful run for 6 hours"
+              summary: "CronJob {{ $labels.cronjob }} in federated-cloud-platform has no successful run for {{ $value | humanizeDuration }}"
+              description: "Run `kubectl get jobs -n federated-cloud-platform` and `kubectl logs -n federated-cloud-platform job/<latest {{ $labels.cronjob }} job>`."
 
 configmapReload:
   prometheus:
