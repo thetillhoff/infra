@@ -38,7 +38,7 @@ spec:
                   drop: ["ALL"]
           containers:
             - name: scrape-oracle
-              image: ghcr.io/thetillhoff/federated-cloud-platform/scrape-oracle:87 # {"$imagepolicy": "federated-cloud-platform:fcp-scrape-oracle"}
+              image: ghcr.io/thetillhoff/federated-cloud-platform/scrape-oracle:88 # {"$imagepolicy": "federated-cloud-platform:fcp-scrape-oracle"}
               securityContext:
                 allowPrivilegeEscalation: false
                 capabilities:
