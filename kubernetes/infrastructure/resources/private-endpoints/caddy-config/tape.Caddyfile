@@ -12,5 +12,16 @@
 https://tape.internal.thetillhoff.de {
   tls /certs/tls.crt /certs/tls.key
   header Strict-Transport-Security "max-age=31536000"
-  reverse_proxy api.tape.svc.cluster.local:80
+  # /live/<service>/<file> is the stream of a handle: the Service <service> (rec-...) serves <file>. The matcher limits
+  # the name to [a-z0-9-], so the host below cannot be steered elsewhere. No buffering: blocking reloads must stream.
+  @live path_regexp live ^/live/([a-z0-9-]+)/(.*)$
+  handle @live {
+    rewrite * /{re.live.2}
+    reverse_proxy {re.live.1}.tape.svc.cluster.local:8080 {
+      flush_interval -1
+    }
+  }
+  handle {
+    reverse_proxy api.tape.svc.cluster.local:80
+  }
 }
