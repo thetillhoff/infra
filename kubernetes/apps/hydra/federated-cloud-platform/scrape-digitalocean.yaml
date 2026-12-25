@@ -38,7 +38,7 @@ spec:
                   drop: ["ALL"]
           containers:
             - name: scrape-digitalocean
-              image: ghcr.io/thetillhoff/federated-cloud-platform/scrape-digitalocean:87 # {"$imagepolicy": "federated-cloud-platform:fcp-scrape-digitalocean"}
+              image: ghcr.io/thetillhoff/federated-cloud-platform/scrape-digitalocean:88 # {"$imagepolicy": "federated-cloud-platform:fcp-scrape-digitalocean"}
               securityContext:
                 allowPrivilegeEscalation: false
                 capabilities:
