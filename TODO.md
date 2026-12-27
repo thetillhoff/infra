@@ -8,7 +8,6 @@
 - Hold TypeScript 7: `@pulumi/pulumi` rejects it in its peer range. Retry when the SDK allows it.
 - Hold `@types/node` at 24 until Node 26 is LTS.
 - Send the Talos service logs (machined, kubelet, etcd, apid) to Loki: `machine.logging.destinations` (`format: json_lines`) in `talos-v1-13-8-controlplane-patch.yaml`, received by Alloy (`otelcol.receiver.tcplog`, then `loki.write`). Open: a node has no cluster DNS, so Alloy needs a node-reachable address (hostNetwork on 127.0.0.1 or hostPort). `task deploy` applies the patch to the live control planes.
-- Add `/metrics` to the apps that have none (tape, webscan, federated-cloud-platform, wedding-website, trading) in their own repos, with a port named `metrics` on the Service. Only manga-scraper has it. Vaultwarden has `ENABLE_METRICS`, Umami has none.
 - Pick a dashboard to replace the removed `kubernetes-cluster` entry (gnetId 15520 has only revision 1, an unreviewed third-party template).
 - Enable the Longhorn NetworkPolicies again (`networkPolicies.restrictInternalTraffic: true`) with `networkPolicies.metricsScrapeSources` set so Prometheus can still scrape.
 - Bump ib-gateway from `10.45.1j` to the current `stable` line (`10.50.1g`, see "Supported Tags" in the README of `gnzsnz/ib-gateway-docker`) outside market hours. The restart ends the IBKR session. The pin from `stable` to `10.45.1j` (same digest) also restarts the pod once: push it outside market hours too.
