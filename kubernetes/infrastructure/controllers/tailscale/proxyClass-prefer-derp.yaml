@@ -3,6 +3,9 @@ kind: ProxyClass
 metadata:
   name: prefer-derp
 spec:
+  # Creates a Service `<proxy>-metrics` with the port `metrics`, which the port-name job of Prometheus scrapes.
+  metrics:
+    enable: true
   statefulSet:
     pod:
       tailscaleContainer:

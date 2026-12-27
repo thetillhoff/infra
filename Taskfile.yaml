@@ -75,6 +75,11 @@ tasks:
         echo export TALOSCONFIG="$(pwd)/pulumi/talosconfig"
         echo export KUBECONFIG="$(pwd)/pulumi/kubeconfig"
         echo export SOPS_AGE_KEY_FILE="$(pwd)/age.key"
+        echo export GRAFANA_URL=https://grafana.internal.thetillhoff.de
+        # Optional: a read-only service account token. Set it once: task pulumi -- config set --secret grafana.token
+        if token="$(task --silent pulumi -- config get grafana.token 2>/dev/null)" && [ -n "$token" ]; then
+          echo "export GRAFANA_TOKEN='$token'"
+        fi
 
   reconcile:
     desc: Reconcile the flux source, then every flux kustomization

@@ -37,7 +37,7 @@ npm run format                  # prettier — see caution below
 ### Taskfile (run from repo root)
 
 ```sh
-task configure-env | source /dev/stdin   # set TALOSCONFIG, KUBECONFIG, SOPS_AGE_KEY_FILE env vars
+task configure-env | source /dev/stdin   # set TALOSCONFIG, KUBECONFIG, SOPS_AGE_KEY_FILE, GRAFANA_URL, and GRAFANA_TOKEN if the stack config grafana.token exists
 task configure-files                     # write talosconfig + kubeconfig files to pulumi/
 task preview                             # pulumi preview --diff
 task deploy                              # pulumi up

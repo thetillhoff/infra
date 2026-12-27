@@ -1,0 +1,14 @@
+# https://github.com/grafana/grafana-operator/blob/master/deploy/helm/grafana-operator/values.yaml
+
+# Only the monitoring namespace holds Grafana CRs. A namespaced Role there replaces the
+# cluster-wide read access to Secrets.
+namespaceScope: true
+watchNamespaces: monitoring
+
+# The Service port is named `metrics`: the port-name scrape job of Prometheus finds it.
+resources:
+  requests:
+    cpu: 10m
+    memory: 64Mi
+  limits:
+    memory: 256Mi

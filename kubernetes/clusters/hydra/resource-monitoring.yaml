@@ -6,6 +6,7 @@ metadata:
 spec:
   dependsOn:
     - name: controller-longhorn
+    - name: controller-grafana-operator
   interval: 10m0s
   path: ./kubernetes/infrastructure/resources/monitoring
   prune: true

@@ -1,0 +1,27 @@
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: grafana-operator
+spec:
+  chart:
+    spec:
+      chart: grafana-operator
+      version: 5.26.0 # From https://github.com/grafana/grafana-operator/releases
+      sourceRef:
+        kind: HelmRepository
+        name: grafana-operator
+  interval: 10m
+  install:
+    crds: CreateReplace
+    remediation:
+      retries: 3
+  upgrade:
+    crds: CreateReplace
+    remediation:
+      retries: 3
+  driftDetection:
+    mode: enabled
+
+  valuesFrom:
+    - kind: ConfigMap # This value is case sensitive
+      name: grafana-operator-helm-values # automatically overridden by kustomize

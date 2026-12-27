@@ -5,6 +5,8 @@ kind: ProxyClass
 metadata:
   name: exit-node
 spec:
+  metrics:
+    enable: true
   statefulSet:
     pod:
       # One exit node per cluster node, so that a node loss leaves the others.
