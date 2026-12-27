@@ -3,7 +3,7 @@ kind: NetworkPolicy
 metadata:
   name: handle-pods
   namespace: tape
-# The only way in is the tailnet: the tape-proxy of private-endpoints routes /live/<slug>/ to the pod of a handle.
+# Two ways in: the tailnet (the tape-proxy of private-endpoints routes /live/<slug>/ to the pod of a handle) and the tracker, which tells a pod that its rules changed.
 spec:
   podSelector:
     matchLabels: {app: handle-pod}
@@ -12,5 +12,7 @@ spec:
     - from:
         - namespaceSelector:
             matchLabels: {kubernetes.io/metadata.name: private-endpoints}
+        - podSelector:
+            matchLabels: {app: tracker}
       ports:
         - {protocol: TCP, port: 8080}
