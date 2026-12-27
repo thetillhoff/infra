@@ -55,31 +55,7 @@ datasources:
       url: http://loki:3100
       access: proxy
 
-dashboardProviders:
-  dashboardproviders.yaml:
-    apiVersion: 1
-    providers:
-    - name: default
-      orgId: 1
-      folder: ''
-      type: file
-      disableDeletion: false
-      editable: true
-      options:
-        path: /var/lib/grafana/dashboards/default
-
-dashboards:
-  default:
-    node-exporter-full:
-      gnetId: 1860
-      revision: 37
-      datasource: Prometheus
-    loki-logs:
-      gnetId: 13639
-      revision: 2
-      datasource:
-        - name: DS_LOKI
-          value: Loki
+# Dashboards are GrafanaDashboard resources next to this file, applied by grafana-operator.
 
 resources:
   requests:

@@ -22,6 +22,15 @@ spec:
   driftDetection:
     mode: enabled
   values:
+    # The controller and each listener pod have no Service: the kubernetes-pods job finds
+    # them by annotation. The listener pods get theirs from resources/arc-runners/values.yaml.
+    metrics:
+      controllerManagerAddr: ":8080"
+      listenerAddr: ":8080"
+      listenerEndpoint: "/metrics"
+    podAnnotations:
+      prometheus.io/scrape: "true"
+      prometheus.io/port: "8080"
     resources:
       requests:
         memory: 64Mi

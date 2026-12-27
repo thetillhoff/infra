@@ -29,7 +29,15 @@ Check a change of the Loki config before you push: render the chart with `helm t
 
 ## Grafana dashboards
 
-An init container downloads each `dashboards:` entry from grafana.com (`gnetId` and `revision`). Since chart 13 the script runs with `pipefail`, so an entry with a missing revision crashes the init container and blocks the rollout. Before you add one, check that `https://grafana.com/api/dashboards/<id>/revisions/<rev>/download` returns 200.
+Each dashboard is a `GrafanaDashboard` resource in `grafana/`. The grafana-operator (`controllers/grafana-operator`) pushes it to the Grafana of the Helm chart, which a `Grafana` resource with `spec.external` names. Delete the file and the dashboard goes. Datasources stay in `grafana/values.yaml`.
+
+- From grafana.com: set `grafanaCom.id` and `revision`, and map each `DS_*` input of the JSON to a datasource name in `datasources`. Check first that `https://grafana.com/api/dashboards/<id>/revisions/<rev>/download` returns 200.
+- Own dashboard: build it in the UI, export the JSON, and put it in `spec.json` of a new `GrafanaDashboard`. A change in the UI is lost at the next sync of the operator.
+- The operator watches only the `monitoring` namespace.
+
+## Metrics without a Service
+
+The controller and the listener pods of ARC have no Service. They carry `prometheus.io/scrape` and `prometheus.io/port` annotations, which the `kubernetes-pods` job reads. The Tailscale proxies get a `<proxy>-metrics` Service from `metrics.enable` in the ProxyClass.
 
 ## Alerts
 

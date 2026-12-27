@@ -1,0 +1,16 @@
+apiVersion: grafana.integreatly.org/v1beta1
+kind: Grafana
+metadata:
+  name: hydra
+  labels:
+    dashboards: hydra
+spec:
+  # The Grafana of the Helm chart stays the instance. The operator only pushes dashboards to it.
+  external:
+    url: http://grafana
+    adminUser:
+      name: grafana-admin
+      key: admin-user
+    adminPassword:
+      name: grafana-admin
+      key: admin-password
