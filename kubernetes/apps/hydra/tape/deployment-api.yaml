@@ -53,9 +53,6 @@ spec:
                 secretKeyRef:
                   name: tape-postgres
                   key: dsn
-            # The videos of the recordings: the page plays and deletes them.
-            - name: RECORDINGS_DIR
-              value: /recordings
             # The key that the manager accepts for a start request of a pod.
             - name: POD_KEY
               valueFrom:
@@ -66,8 +63,6 @@ spec:
           volumeMounts:
             - name: tmp
               mountPath: /tmp
-            - name: recordings
-              mountPath: /recordings
           resources:
             requests:
               cpu: 10m
@@ -77,6 +72,3 @@ spec:
       volumes:
         - name: tmp
           emptyDir: {}
-        - name: recordings
-          persistentVolumeClaim:
-            claimName: recordings

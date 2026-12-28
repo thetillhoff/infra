@@ -18,8 +18,6 @@ resources:
   - networkPolicy-tracker.yaml
   - networkPolicy-handle-pods.yaml
 
-  - pvc-recordings.yaml
-
   - service-postgres.yaml
   - statefulSet-postgres.yaml
 
