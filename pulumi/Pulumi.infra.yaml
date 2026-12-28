@@ -12,3 +12,7 @@ config:
     secure: AAABAHM9zTXR1v/AbVgH2BodHvOBSE0ExsEGywchPHHU8kkddzkK2NOXiKj2Igy82MR2Qd1Rlax2v2XwjP+86qVVqITfEc12jI4HYb6j0gpLhLWHM084O2QcpAu8VTQ=
   infra:grafana.token:
     secure: AAABAK9p5i9W+yjFu46Ss1aud7emL4ycS1o8ExirF8XZBzHAozAcIQhSVJUT82darq7OVG5sDUVOKCrHEQKoLuoqbvKQYmgZIAYDmmIy
+  b2:applicationKeyId:
+    secure: AAABAIUAFZYifr+mif38rTgUTGfracremk76bBqIH2/X+6A2Jb76vbbY7ii2sulWX/bgSCT9LicR
+  b2:applicationKey:
+    secure: AAABAKRctsItBdtEIUVWKUmG8VwnBKFIWzx0wFVtlarPCcm30/w4G4ts+6WPqGDk7UzoYEGlbVYgQdjE2zro
