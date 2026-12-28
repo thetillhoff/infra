@@ -9,7 +9,7 @@ Plan to replace the six hand-written Postgres StatefulSets with [CloudNativePG](
 - Metrics of the database (connections against `max_connections`, cache hit ratio) without a separate exporter.
 - One spec for settings, users and resources.
 
-CNPG gives no high availability here: Longhorn already replicates the volume, so each cluster runs one instance.
+CNPG is the most widely adopted Postgres operator for Kubernetes. The CNCF accepted it as an Incubating project in November 2026 ([CNCF blog](https://www.cncf.io/blog/2026/11/10/cloudnativepg-becomes-a-cncf-incubating-project/)). Its operand images are built on Debian slim ([postgres-containers](https://github.com/cloudnative-pg/postgres-containers)). Alpine is not a supported base. The operator accepts any compatible image, so an Alpine image can start, but the project tests and supports only Debian. The move from Alpine to Debian is therefore part of the gain, not a cost.
 
 ## Current state (read from `kubernetes/apps/hydra/`)
 
@@ -24,11 +24,35 @@ CNPG gives no high availability here: Longhorn already replicates the volume, so
 
 All run one replica. The cluster runs Kubernetes 1.36.5. CNPG 1.31 supports 1.35 to 1.37 and Postgres 15 to 19.
 
+## Decision: replicate in the database, not in the volume
+
+Each cluster runs 2 instances with the StorageClass `longhorn-scratch` (1 Longhorn replica, no daily Longhorn backup, reclaim policy `Delete`). The database replicates the data, so Longhorn must not replicate it a second time. Effects:
+
+- A node loss takes one instance. The other becomes primary and CNPG clones a new replica. A switchover has a short downtime. Replication is asynchronous by default, so the last transactions of a crashed primary can be lost.
+- The Longhorn backup no longer covers the database. The CNPG backup to object storage is then the only backup. No database may move to `longhorn-scratch` before one backup and one restore have worked (step 2 below).
+- Deleting the Cluster deletes the volumes (reclaim policy `Delete`). A deleted Cluster is gone. The first backup to the object store is the safety net.
+- The instances need two nodes and the memory of two pods. Each node had at least 7.8 GiB available at its lowest point in 7 days, so a second small instance fits.
+
+## Decision: upgrade every database, after a per-app check
+
+All databases move to the newest Postgres major that the app supports. The rehearsal (step 3) is the compatibility test, because a dump import accepts a newer target.
+
+| App | Now | Evidence for Postgres 18 | Check before the move |
+| --- | --- | --- | --- |
+| umami | 17 | Umami needs 12.14 or newer and recommends 15. Prisma lists 18 as supported ([Prisma](https://www.prisma.io/docs/orm/reference/supported-databases)). No source names Umami with 18. | Run umami 3.5.1 against a throwaway 18 cluster |
+| federated-cloud-platform | 18 | Runs 18 today | none |
+| manga-scraper | 17 | Go with pgx v5.14.1. CI and the compose file use `postgres:17`. | Set CI to 18 and run the integration tests |
+| tape | 17 | The compose file uses `postgres:16-alpine`, so tests do not match production | Set the compose file to 18 and run the tests |
+| trading | 16 | Source is not on this machine | Read the source or run it against a throwaway 18 cluster |
+| rahoff | 17 | Source is not on this machine | Read the source or run it against a throwaway 18 cluster |
+
 ## Decision: copy the data logically, never as files
 
 CNPG can clone a running server with `bootstrap.pg_basebackup`. Do not use it here. The old images are Alpine (musl libc) and the CNPG images are Debian (glibc). A file copy keeps the sort order of text indexes from musl, and glibc sorts differently. The indexes then return wrong results until a `REINDEX`. A physical copy also needs the same major version.
 
 Use a logical copy: `bootstrap.initdb.import` (dump and restore), or logical replication for the lowest downtime. Reopen this decision if the old images change to Debian.
+
+The new cluster also needs a chosen locale, because the collation is fixed at `initdb`. musl supports only the C and POSIX locales, so the Alpine databases sort like `C` (byte order), also when they say `en_US.utf8` ([docker-library/postgres#1004](https://github.com/docker-library/postgres/issues/1004)). Debian with glibc sorts `en_US.UTF-8` in another order, and glibc updates can change that order again. A new cluster with a `C` collation keeps today's order and has no glibc drift. See the open question below.
 
 ## Downtime
 
@@ -47,9 +71,9 @@ Logical replication needs more on the old server:
 ## Steps
 
 1. Operator. Add a `controller-cnpg` Kustomization with the HelmRelease `cnpg/cloudnative-pg` (repo `https://cloudnative-pg.github.io/charts`). Each app Kustomization gets `dependsOn: controller-cnpg`, because the Cluster CRD must exist first.
-2. Backups. Install the Barman Cloud plugin. Archive WAL and base backups to a new bucket at the existing S3 provider (Backblaze). Then add a `ScheduledBackup`. Keep the Longhorn backups as a second layer. The plugin docs name Hetzner Object Storage and "any S3-compatible" store. Backblaze with the plugin is not verified: test one backup and one restore before the first migration.
+2. Backups. Install the Barman Cloud plugin. Archive WAL and base backups to a new bucket at the existing S3 provider (Backblaze). Then add a `ScheduledBackup`. The clusters run on `longhorn-scratch`, which the Longhorn backup skips, so this is the only backup of the database. The plugin docs name Hetzner Object Storage and "any S3-compatible" store. Backblaze with the plugin is not verified: test one backup and one restore before the first migration. Creating the bucket and its key is a manual step outside this repo (the existing backup bucket is `hydra-k8s-backup`); the key then goes into a SOPS secret.
 3. Rehearse on a copy. For the database to move, create a throwaway Cluster in its namespace with `bootstrap.initdb.import` from the old server. Check the row counts, the app against it, and the time it took. Delete the throwaway Cluster.
-4. Cutover (per database, low-risk first: rahoff, umami, tape, manga-scraper, trading, federated-cloud-platform):
+4. Cutover (per database, low-risk first: umami, rahoff, tape, manga-scraper, trading, federated-cloud-platform). Umami is first and is the pilot: it holds 0.06 GiB, and only the umami pod connects to it (`NetworkPolicy` `db`):
    1. Scale the writers of the database to 0.
    2. Create the real Cluster with `bootstrap.initdb.import` (or finish the sync, for logical replication).
    3. Point the app at the new service (see the open question).
@@ -71,10 +95,10 @@ Logical replication needs more on the old server:
   - **A:** Change the host in each app to `<cluster>-rw`. One line per app. Needs a manifest change at cutover.
   - **B:** Add a managed service named like the old one (`managed.services.additional`, selector `rw`). The apps stay unchanged. Not verified: whether CNPG accepts the name of an existing Service, so delete the old one first.
   - Recommendation: **A**. It is explicit and needs no special case.
-- **Open:** which Postgres major do the new clusters run?
-  - **A:** Each database keeps its major, then upgrades later with CNPG (offline `pg_upgrade`, the whole cluster is down).
-  - **B:** All land on 18. A dump import allows a newer target. This ends the open item "Decide on the PostgreSQL majors". Each app must be checked against 18; only federated-cloud-platform runs it today.
-  - Recommendation: **B**, one database at a time, with the rehearsal as the compatibility test.
+- **Open:** which collation do the new clusters use (`initdb` fixes it)?
+  - **A:** `C` collation with `C.UTF-8` for character classes. Keeps the sort order that the Alpine databases have today. No change from a glibc update. Text sorts in byte order, not in language order. Not verified: the exact `initdb` field names of CNPG (`localeCollate`, `localeCType`, `localeProvider`).
+  - **B:** `en_US.UTF-8` (glibc). Language order. It differs from today, and a base-image update with a new glibc can change it and needs `REINDEX`.
+  - Recommendation: **A**. Nothing changes for the apps, and no app asked for language order. Check each app for `ORDER BY` on text that a user sees.
 - **Open:** does federated-cloud-platform justify logical replication, or is a few minutes of downtime fine?
   - **A:** Dump and restore. Simple. Downtime grows with the data (5.5 GiB now). Measure it in the rehearsal.
   - **B:** Logical replication. About one minute. Needs a restart of the old server, primary keys and more steps.
@@ -86,4 +110,5 @@ Logical replication needs more on the old server:
 - How many databases and roles each server holds (decides `microservice` against `monolith` import).
 - Backblaze with the Barman Cloud plugin, and its need for cert-manager.
 - Pod Security `restricted` against the CNPG pods.
+- Postgres 18 against the apps: umami, trading and rahoff are open (see the table). The source of trading and rahoff is not on this machine.
 - The CNPG docs were read from the GitHub `main` branch, not the published site, which returned empty pages. `main` can be ahead of release 1.31.
