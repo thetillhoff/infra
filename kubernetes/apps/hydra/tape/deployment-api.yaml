@@ -43,6 +43,10 @@ spec:
             readOnlyRootFilesystem: true
             capabilities:
               drop: ["ALL"]
+          # The bucket of the finished videos and its key: the page signs links to the videos and deletes them.
+          envFrom:
+            - secretRef:
+                name: tape-b2
           env:
             - name: TRACKER_DSN
               valueFrom:
@@ -69,7 +73,7 @@ spec:
               cpu: 10m
               memory: 64Mi
             limits:
-              memory: 128Mi
+              memory: 256Mi   # boto3 adds about 50Mi at its first use
       volumes:
         - name: tmp
           emptyDir: {}
