@@ -4,7 +4,7 @@ Plan to replace the six hand-written Postgres StatefulSets with [CloudNativePG](
 
 ## Why
 
-- Point-in-time restore. Today only Longhorn volume backups exist (crash-consistent, one per day).
+- Optional: point-in-time restore (see "Backups"). Today only Longhorn volume backups exist (crash-consistent, one per day).
 - A defined path for major upgrades. Today each major needs a manual dump and restore.
 - Metrics of the database (connections against `max_connections`, cache hit ratio) without a separate exporter.
 - One spec for settings, users and resources.
@@ -24,13 +24,26 @@ CNPG is the most widely adopted Postgres operator for Kubernetes. The CNCF accep
 
 All run one replica. The cluster runs Kubernetes 1.36.5. CNPG 1.31 supports 1.35 to 1.37 and Postgres 15 to 19.
 
-## Decision: replicate in the database, not in the volume
+## Decision: one instance per cluster, on the default StorageClass
 
-Each cluster runs 2 instances, and each instance has a volume with 1 Longhorn replica. The database replicates the data, so Longhorn must not replicate it a second time. The disk use stays the same as today (two copies). Effects:
+Each cluster runs 1 instance on the default class `longhorn` (2 Longhorn replicas, daily Longhorn backup). This is the setup of today, so cost, disk use and backup do not change. After a node loss or a drain, the pod restarts on a node that holds a Longhorn replica. The downtime of such an event is the time of a pod restart.
 
-- A node loss, a drain or a Talos upgrade takes one instance. The other becomes primary and CNPG clones a new replica. The switchover is short. With one instance on a replicated volume, the same event is a downtime of the whole pod restart. This matters for the planned blue/green nodegroup swap (`UPGRADE-TALOS.md`). Replication is asynchronous by default, so the last transactions of a crashed primary can be lost.
-- The instances need two nodes. Each node had at least 7.8 GiB available at its lowest point in 7 days, so a second small instance fits.
-- The two instances do not split the load. Each instance holds the full data and replays all WAL. Only the primary takes writes. A replica serves reads only for clients that use `<cluster>-ro`, and none of the apps do. A replica must be able to become the primary, and CNPG gives all instances of a cluster the same `resources`. So one instance keeps today's size and the cluster uses about twice the memory and CPU. Measured peaks over 7 days (unfreeable memory, CPU): umami 28 MiB and 18m, rahoff 32 MiB and 27m, tape 89 MiB and 36m, trading 148 MiB and 19m, federated-cloud-platform 165 MiB and 76m, manga-scraper 374 MiB (limit 512 MiB) and 76m. Splitting one instance into two half-size instances does not work for a database. Scaling out reads would need an app that reads from `-ro`.
+Not chosen: 2 instances with 1 Longhorn replica each. The failover takes seconds, but the cluster uses about twice the memory and CPU. Every instance holds the full data, replays all WAL and has the same `resources`, because a replica must be able to become the primary. The apps do not read from `<cluster>-ro`, so the second instance adds no capacity. Splitting one instance into two half-size instances does not work for a database. Each node had at least 7.8 GiB available at its lowest point in 7 days, so memory is not the limit. Measured peaks over 7 days (unfreeable memory, CPU): umami 28 MiB and 18m, rahoff 32 MiB and 27m, tape 89 MiB and 36m, trading 148 MiB and 19m, federated-cloud-platform 165 MiB and 76m, manga-scraper 374 MiB (limit 512 MiB) and 76m.
+
+Reopen this decision when a database needs a failover in seconds, for example when the downtime of the Talos nodegroup swap (`UPGRADE-TALOS.md`) is not acceptable. The StorageClass `longhorn-single-replica` (1 replica, daily backup, reclaim policy `Retain`) is for that case. CNPG probably deletes the claim of a removed instance, and `Retain` then leaves an orphan volume each time (not verified). Check this before you use the class for CNPG replicas.
+
+## Backups: Longhorn or CNPG
+
+The Longhorn backup stays. The CNPG backup is optional and comes later, if point-in-time restore matters.
+
+| | Longhorn backup (today) | CNPG backup (Barman Cloud plugin) |
+| --- | --- | --- |
+| What it saves | A copy of the volume, taken while the database runs (crash-consistent) | A base backup plus every WAL segment |
+| Data lost on restore | Up to 24 hours (one backup a day) | Seconds to minutes (WAL is archived all the time) |
+| Restore | Restore the volume, recreate its PV and PVC (the runbook in `controllers/longhorn/README.md`), then Postgres recovers its WAL | A new Cluster with `bootstrap.recovery`, optionally to a chosen time |
+| Needs | Nothing new | A bucket, a key, the plugin |
+
+Both restore a database that is gone. Only the CNPG backup restores it to the minute before a bad `DELETE`.
 
 ## Decision: upgrade every database, after a per-app check
 
@@ -70,7 +83,7 @@ Logical replication needs more on the old server:
 ## Steps
 
 1. Operator. Add a `controller-cnpg` Kustomization with the HelmRelease `cnpg/cloudnative-pg` (repo `https://cloudnative-pg.github.io/charts`). Each app Kustomization gets `dependsOn: controller-cnpg`, because the Cluster CRD must exist first.
-2. Backups. Install the Barman Cloud plugin. Archive WAL and base backups to a new bucket at the existing S3 provider (Backblaze). Then add a `ScheduledBackup`. This is the backup to restore from. With the StorageClass option C it is the only backup. The plugin docs name Hetzner Object Storage and "any S3-compatible" store. Backblaze with the plugin is not verified: test one backup and one restore before the first migration. Creating the bucket and its key is a manual step outside this repo (the existing backup bucket is `hydra-k8s-backup`); the key then goes into a SOPS secret.
+2. Backups (optional, later; see "Backups"). Install the Barman Cloud plugin. Archive WAL and base backups to a new bucket at the existing S3 provider (Backblaze). Then add a `ScheduledBackup`. The plugin docs name Hetzner Object Storage and "any S3-compatible" store. Backblaze with the plugin is not verified: test one backup and one restore first. Creating the bucket and its key is a manual step outside this repo (the existing backup bucket is `hydra-k8s-backup`); the key then goes into a SOPS secret. The pilot does not wait for this step.
 3. Rehearse on a copy. For the database to move, create a throwaway Cluster in its namespace with `bootstrap.initdb.import` from the old server. Check the row counts, the app against it (also non-ASCII text in `lower`, `ILIKE` and search, because the new `C` locale folds only ASCII), and the time it took. Delete the throwaway Cluster.
 4. Cutover (per database, low-risk first: umami, rahoff, tape, manga-scraper, trading, federated-cloud-platform). Umami is first and is the pilot: it holds 0.06 GiB, and only the umami pod connects to it (`NetworkPolicy` `db`):
    1. Scale the writers of the database to 0.
@@ -90,11 +103,6 @@ Logical replication needs more on the old server:
 
 ## Open questions
 
-- **Open:** which class do the instance volumes use?
-  - **A:** A new class `longhorn-single-replica`: 1 Longhorn replica, `dataLocality: best-effort`, no `recurringJobSelector` override (so the volumes join the group `default` and the daily Longhorn backup runs), reclaim policy `Delete`. Keeps a second backup layer next to the CNPG backup. `Delete` is needed because CNPG deletes and recreates replica volumes, and `Retain` would leave an orphan volume each time. A Longhorn backup stays in the backup target after the volume is gone. The backups of two instances cost a little extra storage.
-  - **B:** The default class `longhorn` (2 replicas) and 1 instance per cluster. Same cost as today, and no failover: a node loss restarts the pod on another node.
-  - **C:** `longhorn-scratch`. No Longhorn backup, so the CNPG backup is the only one.
-  - Recommendation: **A**. It halves the Longhorn replicas, which the second instance replaces, and keeps both backup layers. The CNPG backup is still the one to restore from: it is consistent and has point-in-time recovery, while a Longhorn backup of a running database is only crash-consistent.
 - **Open:** how do the apps reach the new database?
   - **A:** Change the host in each app to `<cluster>-rw`. One line per app. Needs a manifest change at cutover.
   - **B:** Add a managed service named like the old one (`managed.services.additional`, selector `rw`). The apps stay unchanged. Not verified: whether CNPG accepts the name of an existing Service, so delete the old one first.
@@ -108,7 +116,7 @@ Logical replication needs more on the old server:
 
 - The tables of each database for primary keys.
 - How many databases and roles each server holds (decides `microservice` against `monolith` import).
-- Backblaze with the Barman Cloud plugin, and its need for cert-manager.
+- Only if the CNPG backup is added: Backblaze with the Barman Cloud plugin, and its need for cert-manager.
 - Pod Security `restricted` against the CNPG pods.
 - Postgres 18 against the apps: umami, trading and rahoff are open (see the table). The source of trading and rahoff is not on this machine.
 - The CNPG docs were read from the GitHub `main` branch, not the published site, which returned empty pages. `main` can be ahead of release 1.31.
