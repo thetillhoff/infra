@@ -15,5 +15,6 @@ audio or chat. Full recording is not in the cluster.
   and per handle that someone opens in the live view. The image `tape-stream` comes from `POD_IMAGE` of the tracker.
   `tape-proxy` routes `/live/<service>/` to the pod. The ResourceQuota limits CPU and memory, not the pod count.
   Manager port 8080 is open to the api and the handle pods only (`networkPolicy-tracker.yaml`).
+  The pod of a recorded handle (mode `record`, an open recording, or raw data that waits for its encode) mounts a claim `raw-<pod name>` of 20Gi (class `longhorn-static`, reclaim policy Delete) at `/data`. The manager creates and deletes the claims (`persistentvolumeclaims` in `role-tracker.yaml`), and `requests.storage` of the quota caps them at 10 handles.
   Port 8080 of a handle pod is open to the `tape-proxy` and to the tracker, which tells the pod to read its rules again (`networkPolicy-handle-pods.yaml`).
 - The memory and CPU values of the tracker are start values. Read `kubectl top` after a day with real handles.

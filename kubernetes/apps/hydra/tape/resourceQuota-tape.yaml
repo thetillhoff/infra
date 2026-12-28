@@ -9,3 +9,4 @@ spec:
     requests.memory: 2Gi
     limits.cpu: "5"
     limits.memory: 5Gi
+    requests.storage: 200Gi   # the raw volumes of the recorded handles: 20Gi each, 10 handles
