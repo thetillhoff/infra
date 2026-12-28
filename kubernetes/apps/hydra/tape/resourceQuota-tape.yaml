@@ -5,8 +5,10 @@ metadata:
   namespace: tape
 spec:
   hard:
-    requests.cpu: "1"
-    requests.memory: 2Gi
-    limits.cpu: "5"
-    limits.memory: 5Gi
-    requests.storage: 200Gi   # the raw volumes of the recorded handles: 20Gi each, 10 handles
+    # One encode Job at a time takes a whole core (limit 1, request 500m) and 1Gi.
+    requests.cpu: "2"
+    requests.memory: 3Gi
+    limits.cpu: "6"
+    limits.memory: 6Gi
+    # The recordings volume (50Gi) and 3 raw volumes (20Gi each): the Longhorn disks are 149Gi per node, 2 replicas.
+    requests.storage: 110Gi

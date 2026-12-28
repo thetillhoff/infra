@@ -17,6 +17,8 @@ resources:
   - networkPolicy-tracker.yaml
   - networkPolicy-handle-pods.yaml
 
+  - pvc-recordings.yaml
+
   - service-postgres.yaml
   - statefulSet-postgres.yaml
 
@@ -36,4 +38,6 @@ resources:
   - imagePolicy-api.yaml
   - imageRepository-stream.yaml
   - imagePolicy-stream.yaml
+  - imageRepository-encode.yaml
+  - imagePolicy-encode.yaml
   - imageUpdateAutomation.yaml

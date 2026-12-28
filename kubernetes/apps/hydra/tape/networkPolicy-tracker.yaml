@@ -3,7 +3,7 @@ kind: NetworkPolicy
 metadata:
   name: tracker
   namespace: tape
-# Only the api (start request) and the pods of the handles (idle report) reach the control port.
+# Only the api (start request), the pods of the handles (idle report, status, recording) and the encode Jobs (end of an encode) reach the control port.
 spec:
   podSelector:
     matchLabels: {app: tracker}
@@ -14,5 +14,7 @@ spec:
             matchLabels: {app: api}
         - podSelector:
             matchLabels: {app: handle-pod}
+        - podSelector:
+            matchLabels: {app: encode}
       ports:
         - {protocol: TCP, port: 8080}
