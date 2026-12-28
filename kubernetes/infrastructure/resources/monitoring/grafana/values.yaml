@@ -57,6 +57,20 @@ datasources:
 
 # Dashboards are GrafanaDashboard resources next to this file, applied by grafana-operator.
 
+# Keeps the Grafana database (service accounts and their tokens, users made in the UI). Admin user,
+# datasources and dashboards come from code and do not need it.
+persistence:
+  enabled: true
+  size: 1Gi
+
+# A ReadWriteOnce volume attaches to one pod only: the old pod must go before the new one starts.
+# `maxSurge: 0` is the form that a live RollingUpdate Deployment accepts (`Recreate` is rejected).
+deploymentStrategy:
+  type: RollingUpdate
+  rollingUpdate:
+    maxSurge: 0
+    maxUnavailable: 1
+
 resources:
   requests:
     memory: 256Mi
