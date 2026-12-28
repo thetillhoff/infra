@@ -10,3 +10,5 @@ config:
   tailscale:oauthClientId: kkrnJLoaAp11CNTRL
   tailscale:oauthClientSecret:
     secure: AAABAHM9zTXR1v/AbVgH2BodHvOBSE0ExsEGywchPHHU8kkddzkK2NOXiKj2Igy82MR2Qd1Rlax2v2XwjP+86qVVqITfEc12jI4HYb6j0gpLhLWHM084O2QcpAu8VTQ=
+  infra:grafana.token:
+    secure: AAABAK9p5i9W+yjFu46Ss1aud7emL4ycS1o8ExirF8XZBzHAozAcIQhSVJUT82darq7OVG5sDUVOKCrHEQKoLuoqbvKQYmgZIAYDmmIy
