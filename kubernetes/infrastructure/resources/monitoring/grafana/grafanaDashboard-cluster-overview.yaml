@@ -1154,6 +1154,74 @@ spec:
               "sort": "desc"
             }
           }
+        },
+        {
+          "id": 104,
+          "type": "row",
+          "title": "Namespace quotas",
+          "collapsed": false,
+          "gridPos": {
+            "x": 0,
+            "y": 78,
+            "w": 24,
+            "h": 1
+          },
+          "panels": []
+        },
+        {
+          "id": 40,
+          "type": "timeseries",
+          "title": "Namespace quota use (top 10)",
+          "description": "Use of each ResourceQuota as share of its hard limit, per namespace and resource. At 100 % the namespace cannot create one more pod or volume of that kind: its Deployment shows FailedCreate and the pod never starts. A line that stays above 80 % needs a higher quota. The Namespace filter at the top narrows this panel.",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "gridPos": {
+            "x": 0,
+            "y": 79,
+            "w": 24,
+            "h": 9
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "datasource": {
+                "type": "prometheus",
+                "uid": "prometheus"
+              },
+              "expr": "topk(10, 100 * max by (namespace, resource)(kube_resourcequota{type=\"used\",namespace=~\"$namespace\"}) / max by (namespace, resource)(kube_resourcequota{type=\"hard\",namespace=~\"$namespace\"}))",
+              "legendFormat": "{{namespace}} {{resource}}"
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "percent",
+              "min": 0,
+              "max": 100,
+              "custom": {
+                "lineWidth": 2,
+                "fillOpacity": 0,
+                "showPoints": "never"
+              }
+            },
+            "overrides": []
+          },
+          "options": {
+            "legend": {
+              "displayMode": "table",
+              "placement": "bottom",
+              "calcs": [
+                "mean",
+                "max",
+                "lastNotNull"
+              ]
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          }
         }
       ],
       "templating": {
