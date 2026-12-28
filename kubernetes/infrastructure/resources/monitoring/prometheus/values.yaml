@@ -87,6 +87,16 @@ serverFiles:
             annotations:
               summary: "{{ $labels.container }} in {{ $labels.namespace }}/{{ $labels.pod }} was OOM-killed"
               description: "Raise its memory limit or find the leak."
+          # PSI: share of time that a task of the container waited for memory. Normal is 0 %; the 7-day peak of any pod was 0.5 %.
+          # A database at its limit with full page cache does not trigger it, a container that must evict hot pages does.
+          - alert: ContainerMemoryPressure
+            expr: max by (namespace, pod, container) (100 * rate(container_pressure_memory_waiting_seconds_total{container!="", pod!=""}[5m])) > 5
+            for: 10m
+            labels:
+              severity: warning
+            annotations:
+              summary: "{{ $labels.container }} in {{ $labels.namespace }}/{{ $labels.pod }} waited for memory {{ $value | humanize }} % of the time"
+              description: "The kernel frees memory before each step, so the container runs slower. Run `kubectl top pod -n {{ $labels.namespace }} {{ $labels.pod }} --containers` and compare with its limit. A database that reads from disk instead of cache needs a higher limit."
           - alert: PodPending
             expr: max by (namespace, pod) (kube_pod_status_phase{phase="Pending"}) == 1
             for: 5m
