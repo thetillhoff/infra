@@ -1,0 +1,17 @@
+# For temporary data that the cluster can lose and rebuild, such as the raw capture of a recording before its encode: one copy of the data
+# (the default class keeps two, on two nodes) and no daily backup (new volumes join the "default" group, which the daily job backs up).
+# The reclaim policy is Delete: the data goes with its claim.
+apiVersion: storage.k8s.io/v1
+kind: StorageClass
+metadata:
+  name: longhorn-raw
+provisioner: driver.longhorn.io
+allowVolumeExpansion: true
+reclaimPolicy: Delete
+volumeBindingMode: Immediate
+parameters:
+  numberOfReplicas: "1"
+  staleReplicaTimeout: "30"
+  dataLocality: best-effort
+  # A volume with a recurring job label of its own is not in the "default" group. No job has the group "none".
+  recurringJobSelector: '[{"name":"none","isGroup":true}]'
