@@ -10,6 +10,7 @@ resources:
 - recurringJob-system-backup.yaml
 - recurringJob-snapshot-delete.yaml
 - storageClass-longhorn-scratch.yaml
+- storageClass-longhorn-single-replica.yaml
 
 configMapGenerator:
 - name: longhorn-helm-values

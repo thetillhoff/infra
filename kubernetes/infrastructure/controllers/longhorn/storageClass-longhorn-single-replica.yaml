@@ -1,0 +1,15 @@
+# For data that another copy already protects, such as a database that replicates itself: one volume copy
+# (the default class keeps two, on two nodes). New volumes join the "default" group, so the daily backup still runs.
+# The reclaim policy is Retain, like the default class: a deleted claim leaves the volume, and you delete that orphan by hand.
+apiVersion: storage.k8s.io/v1
+kind: StorageClass
+metadata:
+  name: longhorn-single-replica
+provisioner: driver.longhorn.io
+allowVolumeExpansion: true
+reclaimPolicy: Retain
+volumeBindingMode: Immediate
+parameters:
+  numberOfReplicas: "1"
+  staleReplicaTimeout: "30"
+  dataLocality: best-effort
