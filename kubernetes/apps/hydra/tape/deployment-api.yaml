@@ -30,7 +30,7 @@ spec:
         - name: ghcr-creds
       containers:
         - name: api
-          image: ghcr.io/thetillhoff/tape-api:62 # {"$imagepolicy": "tape:tape-api"}
+          image: ghcr.io/thetillhoff/tape-api:63 # {"$imagepolicy": "tape:tape-api"}
           ports:
             - containerPort: 8000
           readinessProbe:
@@ -73,7 +73,7 @@ spec:
               cpu: 10m
               memory: 64Mi
             limits:
-              memory: 256Mi   # boto3 adds about 50Mi at its first use
+              memory: 256Mi # boto3 adds about 50Mi at its first use
       volumes:
         - name: tmp
           emptyDir: {}
