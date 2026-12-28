@@ -13,6 +13,14 @@ export function createMediaBucket() {
   const bucket = new b2.Bucket("media", {
     bucketName: "hydra-media",
     bucketType: "allPrivate",
+    lifecycleRules: [
+      // Clips for a review: a file is hidden after 30 days and deleted a day later. Nothing else in the bucket expires.
+      {
+        fileNamePrefix: "cut-review/",
+        daysFromUploadingToHiding: 30,
+        daysFromHidingToDeleting: 1,
+      },
+    ],
   });
 
   const key = new b2.ApplicationKey("media", {

@@ -34,6 +34,10 @@ spec:
             capabilities:
               drop: ["ALL"]
           env:
+            # How close two pictures must be for the encode to cut the stretch (mean absolute difference of 0..255, see encode/trim.py). The encode Jobs get it.
+            # 0.5 cuts only a frozen picture. A looser value (1, 2, 3, 5, 8) first shows as review clips on the page of the recording: change it after a look at them.
+            - name: TRIM_THRESH
+              value: "0.5"
             - name: TRACKER_DSN
               valueFrom:
                 secretKeyRef:
