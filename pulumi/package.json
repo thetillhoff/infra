@@ -25,6 +25,7 @@
   },
   "allowScripts": {
     "@pulumi/kubernetes@4.34.2": true,
+    "file:sdks/b2": true,
     "protobufjs@7.6.6": true
   }
 }

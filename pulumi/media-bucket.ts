@@ -3,20 +3,20 @@ import * as b2 from "@pulumi/b2";
 import * as command from "@pulumi/command";
 import { join } from "path";
 
-// Private Backblaze B2 bucket for the finished videos of the tape app, with a key that
+// Private Backblaze B2 bucket for the media files of an app, with a key that
 // only reaches this bucket. The key goes into a SOPS-encrypted Secret file in the repo:
 // commit it and add it to kubernetes/apps/hydra/tape/kustomization.yaml (Flux creates the
 // namespace, so Pulumi never writes into the cluster).
 const secretFile = "kubernetes/apps/hydra/tape/b2.secret.yaml";
 
-export function createTapeRecordingsBucket() {
-  const bucket = new b2.Bucket("tape-recordings", {
-    bucketName: "hydra-tape-recordings",
+export function createMediaBucket() {
+  const bucket = new b2.Bucket("media", {
+    bucketName: "hydra-media",
     bucketType: "allPrivate",
   });
 
-  const key = new b2.ApplicationKey("tape-recordings", {
-    keyName: "tape-recordings",
+  const key = new b2.ApplicationKey("media", {
+    keyName: "media",
     capabilities: [
       "listBuckets",
       "listFiles",
