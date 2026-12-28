@@ -35,6 +35,15 @@ Each dashboard is a `GrafanaDashboard` resource in `grafana/`. The grafana-opera
 - Own dashboard: build it in the UI, export the JSON, and put it in `spec.json` of a new `GrafanaDashboard`. A change in the UI is lost at the next sync of the operator.
 - The operator watches only the `monitoring` namespace.
 
+### Admin password
+
+Grafana keeps its database on a volume, and it reads the `grafana-admin` secret only when it creates a new database. A changed secret alone does not change the password, and the operator then fails to log in. To rotate it, change the secret and set the same password in Grafana:
+
+1. Edit `grafana/grafana-admin.yaml` with `sops edit`, and push.
+2. Run `kubectl exec -n monitoring deploy/grafana --context=admin@hydra -- grafana cli admin reset-admin-password "<new password>"`.
+
+A service account token stays valid through this. It is a separate credential in the same database.
+
 ## Metrics without a Service
 
 The controller and the listener pods of ARC have no Service. They carry `prometheus.io/scrape` and `prometheus.io/port` annotations, which the `kubernetes-pods` job reads. The Tailscale proxies get a `<proxy>-metrics` Service from `metrics.enable` in the ProxyClass.

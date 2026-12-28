@@ -57,8 +57,9 @@ datasources:
 
 # Dashboards are GrafanaDashboard resources next to this file, applied by grafana-operator.
 
-# Keeps the Grafana database (service accounts and their tokens, users made in the UI). Admin user,
-# datasources and dashboards come from code and do not need it.
+# Keeps the Grafana database (service accounts and their tokens, users made in the UI). Datasources and
+# dashboards come from code. The admin password is read from the secret only when the database is new:
+# rotate it as described in README.md ("Admin password").
 persistence:
   enabled: true
   size: 1Gi
