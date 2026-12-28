@@ -38,7 +38,7 @@ spec:
           "id": 1,
           "type": "timeseries",
           "title": "CPU usage",
-          "description": "Share of CPU time not idle, all cores.",
+          "description": "Share of CPU time that was not idle, averaged over all cores and 5 minutes. Up to about 60 % is normal. A node that stays above 80 % has little spare CPU: find the pods that use it with `kubectl top pods -A`. A short peak is normal.",
           "datasource": {
             "type": "prometheus",
             "uid": "prometheus"
@@ -93,7 +93,7 @@ spec:
           "id": 2,
           "type": "timeseries",
           "title": "Memory used",
-          "description": "Memory that is not available to programs (cache counts as available).",
+          "description": "Memory that programs hold. Cache counts as free, because the kernel gives it back. Above 85 % the kernel starts to kill processes (OOM). One node far above the others means an uneven pod placement.",
           "datasource": {
             "type": "prometheus",
             "uid": "prometheus"
@@ -148,7 +148,7 @@ spec:
           "id": 3,
           "type": "timeseries",
           "title": "Load per core",
-          "description": "1-minute load average divided by the number of cores. 100 % = every core busy. Can go above 100 %.",
+          "description": "How many tasks want a CPU, per core: tasks that run, wait for a core, or wait for disk. Up to 100 % nothing queues. Above 100 % tasks wait. High load with low CPU usage points to a disk problem: see CPU I/O wait.",
           "datasource": {
             "type": "prometheus",
             "uid": "prometheus"
@@ -202,7 +202,7 @@ spec:
           "id": 4,
           "type": "timeseries",
           "title": "CPU I/O wait",
-          "description": "Share of CPU time that waits for disk.",
+          "description": "Share of CPU time that waits for the disk. Normally below 5 %. A long period above 20 % means slow storage: check Disk used, Longhorn, and the pods that write the most.",
           "datasource": {
             "type": "prometheus",
             "uid": "prometheus"
@@ -257,7 +257,7 @@ spec:
           "id": 5,
           "type": "timeseries",
           "title": "Disk used (/var)",
-          "description": "The xfs data disk of the node (Talos EPHEMERAL, holds images, logs and Longhorn data).",
+          "description": "Used share of the data disk of the node: images, logs and Longhorn replicas. Above 80 %, remove unused images and logs or grow the disk. Longhorn stops placing new replicas on a node that is too full (alert LonghornDiskNotSchedulable). At 100 % the kubelet evicts pods.",
           "datasource": {
             "type": "prometheus",
             "uid": "prometheus"
@@ -312,7 +312,7 @@ spec:
           "id": 6,
           "type": "timeseries",
           "title": "Pods per node",
-          "description": "Running and pending pods on the node as share of its pod limit. Finished pods do not count.",
+          "description": "Running and pending pods as share of the pod limit of the node. Finished pods do not count. Near 100 % the node refuses new pods. One node far above the others means the pods are spread unevenly.",
           "datasource": {
             "type": "prometheus",
             "uid": "prometheus"
@@ -367,7 +367,7 @@ spec:
           "id": 7,
           "type": "timeseries",
           "title": "CPU requests committed",
-          "description": "Sum of the CPU requests of running and pending pods as share of allocatable CPU. The scheduler refuses new pods at 100 %. Finished pods do not count.",
+          "description": "Sum of the CPU that running and pending pods reserved (requests), as share of the CPU of the node. The scheduler counts requests, not real use. At 100 % new pods stay Pending. With 3 nodes, keep the average below about 66 %: then the other two nodes can take the pods of one failed node. Finished pods do not count.",
           "datasource": {
             "type": "prometheus",
             "uid": "prometheus"
@@ -422,7 +422,7 @@ spec:
           "id": 8,
           "type": "timeseries",
           "title": "Memory requests committed",
-          "description": "Sum of the memory requests of running and pending pods as share of allocatable memory. Finished pods do not count.",
+          "description": "Sum of the memory that running and pending pods reserved (requests), as share of the memory of the node. At 100 % new pods stay Pending. With 3 nodes, keep the average below about 66 %: then the other two nodes can take the pods of one failed node. Finished pods do not count.",
           "datasource": {
             "type": "prometheus",
             "uid": "prometheus"
@@ -477,7 +477,7 @@ spec:
           "id": 9,
           "type": "timeseries",
           "title": "CPU limits committed",
-          "description": "Sum of the CPU limits of running and pending pods as share of allocatable CPU. Above 100 % the node is overcommitted: pods can use more CPU than the node has. Pods without a CPU limit do not count.",
+          "description": "Sum of the CPU limits of running and pending pods, as share of the CPU of the node. A limit is a cap, not a reservation. Above 100 % the node is overcommitted. This is acceptable for CPU: if all pods peak together, they are throttled and run slower. Pods without a CPU limit do not count.",
           "datasource": {
             "type": "prometheus",
             "uid": "prometheus"
@@ -531,7 +531,7 @@ spec:
           "id": 10,
           "type": "timeseries",
           "title": "Memory limits committed",
-          "description": "Sum of the memory limits of running and pending pods as share of allocatable memory. Above 100 % the node is overcommitted: if the pods use their limits, the kernel kills containers. Pods without a limit do not count.",
+          "description": "Sum of the memory limits of running and pending pods, as share of the memory of the node. Above 100 % the node is overcommitted. Memory cannot be shared like CPU: if pods use up to their limits, the kernel kills containers (OOM). Keep it near or below 100 %. Pods without a memory limit do not count.",
           "datasource": {
             "type": "prometheus",
             "uid": "prometheus"
@@ -598,7 +598,7 @@ spec:
           "id": 20,
           "type": "timeseries",
           "title": "Volume used (PVC)",
-          "description": "Used share of each PersistentVolumeClaim. The alert PersistentVolumeFull fires above 80 % for 15 minutes. The prometheus-server volume sits near 90 % by design and has no alert.",
+          "description": "Used share of each volume. The red line at 80 % is the alert level (PersistentVolumeFull, after 15 minutes). Above it, grow the PVC (Longhorn expands online) or delete data. The volume prometheus-server stays at about 65 to 90 % by design and has no alert.",
           "datasource": {
             "type": "prometheus",
             "uid": "prometheus"
@@ -682,7 +682,7 @@ spec:
           "id": 21,
           "type": "timeseries",
           "title": "Pod memory vs limit (top 10)",
-          "description": "Working set of a pod as share of its memory limit. At 100 % the kernel kills the container (OOM). Pods without a limit do not show.",
+          "description": "Memory use of a pod as share of its memory limit. At 100 % the container is killed (OOM) and restarts. A pod that stays above 80 % needs a higher limit. Pods without a memory limit do not show.",
           "datasource": {
             "type": "prometheus",
             "uid": "prometheus"
@@ -736,7 +736,7 @@ spec:
           "id": 22,
           "type": "timeseries",
           "title": "Pod CPU vs limit (top 10)",
-          "description": "CPU use of a pod as share of its CPU limit. At 100 % the pod is throttled. Only 42 pods have a CPU limit: the others do not show.",
+          "description": "CPU use of a pod as share of its CPU limit. At 100 % the pod is throttled: it runs slower but is not killed. A pod that often reaches 100 % needs a higher limit. Pods without a CPU limit do not show.",
           "datasource": {
             "type": "prometheus",
             "uid": "prometheus"
