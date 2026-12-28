@@ -34,6 +34,8 @@ Each dashboard is a `GrafanaDashboard` resource in `grafana/`. The grafana-opera
 - From grafana.com: set `grafanaCom.id` and `revision`, and map each `DS_*` input of the JSON to a datasource name in `datasources`. Check first that `https://grafana.com/api/dashboards/<id>/revisions/<rev>/download` returns 200.
 - Own dashboard: build it in the UI, export the JSON, and put it in `spec.json` of a new `GrafanaDashboard`. A change in the UI is lost at the next sync of the operator.
 - The operator watches only the `monitoring` namespace.
+- `cluster-overview` has a `Namespace` variable (multi-select, default All). It narrows the namespaced panels: the row Traffic, volumes and pod memory and CPU. The node panels and the committed requests and limits stay cluster-wide on purpose. A new panel with a `namespace` label takes `namespace=~"$namespace"`.
+- The row Traffic reads the metrics of the Cilium Gateway Envoy (`envoy_cluster_upstream_*`). The cluster name is `<gateway>/<namespace>_<service>_<port>`, so a panel filters by namespace with a regex on `envoy_cluster_name`. Only requests that pass the gateway count: calls inside the cluster do not.
 
 ### Admin password
 
@@ -56,6 +58,7 @@ All alerts go through the Prometheus Alertmanager, which mails with the `grafana
 - Log rules: `loki/configMap-loki-rules.yaml`. The Loki ruler evaluates them and sends to the same Alertmanager.
 - Each rule names the object with its namespace in `summary` and gives the first action in `description`. A label that would change the alert identity (for example a Flux `reason`) is read with `query` in the annotation instead of the `by` clause, so a change of it does not reset the `for` timer. The PV rule joins `kube_persistentvolume_claim_ref` to name the deleted PVC.
 - Alerts with a name that matches `Fcp.*` or `ContainerOOMKilled` go to the receiver `email-firing-only` (`alertmanager.config.route.routes` in `prometheus/values.yaml`): one mail when the alert fires, no resolved mail. All other alerts keep the resolved mail. To move another alert to this receiver, widen the `alertname` matcher.
+- `GatewayUpstream5xx` (per app) and `GatewayEdge5xx` (whole HTTPS listener) alert on a 5xx share above 5 % with at least 3 errors in 10 minutes. The error count is needed because an app gets about 100 requests a day. The edge alert stays silent while the upstream alert fires. Port 80 of the node IPs gets scans (`/.env`, `wp-config.php`) that Envoy answers with 404 itself. They count in `listener-insecure` only and no alert reads them.
 - Nothing alerts when the cluster or the Alertmanager is down. That needs an external dead-man's switch.
 - Alertmanager has no authentication. A NetworkPolicy admits only the Prometheus server and the Loki ruler on `:9093`. Add any new sender there.
 - An alert sends one mail, then a reminder every 24 hours, then one mail when it resolves. Each alert is its own mail.
