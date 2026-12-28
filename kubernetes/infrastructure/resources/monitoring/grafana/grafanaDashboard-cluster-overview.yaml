@@ -474,13 +474,121 @@ spec:
           }
         },
         {
+          "id": 9,
+          "type": "timeseries",
+          "title": "CPU limits committed",
+          "description": "Sum of the CPU limits of all pods as share of allocatable CPU. Above 100 % the node is overcommitted: pods can use more CPU than the node has. Pods without a CPU limit do not count.",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "gridPos": {
+            "x": 0,
+            "y": 33,
+            "w": 12,
+            "h": 8
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "datasource": {
+                "type": "prometheus",
+                "uid": "prometheus"
+              },
+              "expr": "100 * avg by (node)(sum by (node, job)(kube_pod_container_resource_limits{resource=\"cpu\"})) / avg by (node)(sum by (node, job)(kube_node_status_allocatable{resource=\"cpu\"}))",
+              "legendFormat": "{{node}}"
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "percent",
+              "min": 0,
+              "custom": {
+                "lineWidth": 2,
+                "fillOpacity": 0,
+                "showPoints": "never"
+              }
+            },
+            "overrides": []
+          },
+          "options": {
+            "legend": {
+              "displayMode": "table",
+              "placement": "bottom",
+              "calcs": [
+                "mean",
+                "max",
+                "lastNotNull"
+              ]
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          }
+        },
+        {
+          "id": 10,
+          "type": "timeseries",
+          "title": "Memory limits committed",
+          "description": "Sum of the memory limits of all pods as share of allocatable memory. Above 100 % the node is overcommitted: if the pods use their limits, the kernel kills containers. Pods without a limit do not count.",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "gridPos": {
+            "x": 12,
+            "y": 33,
+            "w": 12,
+            "h": 8
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "datasource": {
+                "type": "prometheus",
+                "uid": "prometheus"
+              },
+              "expr": "100 * avg by (node)(sum by (node, job)(kube_pod_container_resource_limits{resource=\"memory\"})) / avg by (node)(sum by (node, job)(kube_node_status_allocatable{resource=\"memory\"}))",
+              "legendFormat": "{{node}}"
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "percent",
+              "min": 0,
+              "custom": {
+                "lineWidth": 2,
+                "fillOpacity": 0,
+                "showPoints": "never"
+              }
+            },
+            "overrides": []
+          },
+          "options": {
+            "legend": {
+              "displayMode": "table",
+              "placement": "bottom",
+              "calcs": [
+                "mean",
+                "max",
+                "lastNotNull"
+              ]
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          }
+        },
+        {
           "id": 101,
           "type": "row",
           "title": "Storage",
           "collapsed": false,
           "gridPos": {
             "x": 0,
-            "y": 33,
+            "y": 41,
             "w": 24,
             "h": 1
           },
@@ -497,7 +605,7 @@ spec:
           },
           "gridPos": {
             "x": 0,
-            "y": 34,
+            "y": 42,
             "w": 24,
             "h": 9
           },
@@ -564,7 +672,7 @@ spec:
           "collapsed": false,
           "gridPos": {
             "x": 0,
-            "y": 43,
+            "y": 51,
             "w": 24,
             "h": 1
           },
@@ -581,8 +689,8 @@ spec:
           },
           "gridPos": {
             "x": 0,
-            "y": 44,
-            "w": 24,
+            "y": 52,
+            "w": 12,
             "h": 9
           },
           "targets": [
@@ -600,7 +708,60 @@ spec:
             "defaults": {
               "unit": "percent",
               "min": 0,
-              "max": 100,
+              "custom": {
+                "lineWidth": 2,
+                "fillOpacity": 0,
+                "showPoints": "never"
+              }
+            },
+            "overrides": []
+          },
+          "options": {
+            "legend": {
+              "displayMode": "table",
+              "placement": "bottom",
+              "calcs": [
+                "mean",
+                "max",
+                "lastNotNull"
+              ]
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          }
+        },
+        {
+          "id": 22,
+          "type": "timeseries",
+          "title": "Pod CPU vs limit (top 10)",
+          "description": "CPU use of a pod as share of its CPU limit. At 100 % the pod is throttled. Only 42 pods have a CPU limit: the others do not show.",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "gridPos": {
+            "x": 12,
+            "y": 52,
+            "w": 12,
+            "h": 9
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "datasource": {
+                "type": "prometheus",
+                "uid": "prometheus"
+              },
+              "expr": "topk(10, 100 * sum by (namespace, pod)(rate(container_cpu_usage_seconds_total{container!=\"\",pod!=\"\"}[5m])) / max by (namespace, pod)(kube_pod_container_resource_limits{resource=\"cpu\"}))",
+              "legendFormat": "{{namespace}}/{{pod}}"
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "percent",
+              "min": 0,
               "custom": {
                 "lineWidth": 2,
                 "fillOpacity": 0,
