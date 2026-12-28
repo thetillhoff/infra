@@ -52,7 +52,7 @@ spec:
                   key: key
             # The image of the pods that the manager creates for the handles.
             - name: POD_IMAGE
-              value: ghcr.io/thetillhoff/tape-stream:59 # {"$imagepolicy": "tape:tape-stream"}
+              value: ghcr.io/thetillhoff/tape-stream:60 # {"$imagepolicy": "tape:tape-stream"}
             # The image of the Jobs that encode a recording.
             - name: ENCODE_IMAGE
               value: ghcr.io/thetillhoff/tape-encode:59 # {"$imagepolicy": "tape:tape-encode"}
