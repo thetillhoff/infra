@@ -11,4 +11,4 @@ spec:
     limits.cpu: "6"
     limits.memory: 6Gi
     # Postgres (5Gi), the recordings volume (50Gi) and 3 raw volumes (20Gi each): the Longhorn disks are 149Gi per node, 2 replicas.
-    requests.storage: 115Gi
+    requests.storage: 95Gi   # raised again with the single-replica class for the raw volumes
