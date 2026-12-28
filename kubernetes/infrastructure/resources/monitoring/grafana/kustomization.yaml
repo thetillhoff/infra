@@ -5,6 +5,7 @@ resources:
 - grafana-hydra.yaml
 - grafanaDashboard-node-exporter-full.yaml
 - grafanaDashboard-loki-logs.yaml
+- grafanaDashboard-cluster-overview.yaml
 - grafana-admin.yaml
 - grafana-smtp.yaml
 
