@@ -7,7 +7,7 @@ metadata:
 spec:
   # The Grafana of the Helm chart stays the instance. The operator only pushes dashboards to it.
   external:
-    url: http://grafana
+    url: http://grafana.monitoring.svc.cluster.local
     adminUser:
       name: grafana-admin
       key: admin-user
