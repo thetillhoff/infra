@@ -1,3 +1,5 @@
+# The SDK that "pulumi package add" generates is not ours to lint (comments in tsconfig.json, no final newline).
+exclude: ^pulumi/sdks/
 repos:
 -   repo: https://github.com/pre-commit/pre-commit-hooks
     rev: v6.0.0

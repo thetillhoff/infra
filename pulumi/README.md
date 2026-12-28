@@ -51,3 +51,12 @@ talosSecrets update [diff: ]          <- provider registers the resource again (
 ```
 
 The deletes are real: Cilium, the Flux operator and the Gateway CRDs are removed. Flux creates them again within minutes, and the network has a gap while Cilium restarts. The Talos nodes and etcd are not affected. Plan a window for a short disruption before the deploy.
+
+## Backblaze B2 (tape recordings)
+
+`tape-recordings-bucket.ts` creates the private bucket `hydra-tape-recordings` and a key that reaches only that bucket. It uses the Terraform provider `Backblaze/b2` through the Pulumi bridge: `Pulumi.yaml` lists it under `packages`, and `sdks/b2` is the generated SDK (committed, without its `node_modules`, so the type check in CI needs no Pulumi CLI). After a version bump, run `pulumi package add terraform-provider Backblaze/b2 <version>`, then restore the `allowScripts` entries in `package.json` that it drops.
+
+- The provider needs a Backblaze key that may create buckets and keys (`listBuckets`, `writeBuckets`, `listKeys`, `writeKeys`): `task pulumi -- config set --secret b2:applicationKeyId <id>` and `task pulumi -- config set --secret b2:applicationKey <key>`.
+- The region of a bucket is the region of the Backblaze account. The S3 endpoint comes from the account.
+- A Command writes the key as the SOPS-encrypted Secret `kubernetes/apps/hydra/tape/b2.secret.yaml` (the plain text goes through stdin only). `sops` must be on the PATH of the machine that runs `task deploy`. After the first run, commit the file and add it to `kubernetes/apps/hydra/tape/kustomization.yaml`: a missing file breaks the build, so the entry waits until the file exists.
+- A new key (a change of `keyName`, capabilities or bucket) replaces the old one and writes the file again. Commit it, and the pods read the new Secret after a restart.

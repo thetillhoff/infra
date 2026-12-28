@@ -9,6 +9,7 @@ import { join } from "path";
 import { HcloudTalosNodegroups } from "./hcloud-talos-nodegroup-component/nodegroups";
 import { HcloudTalosCluster } from "./hcloud-talos-cluster-component";
 import { Dns } from "./dns";
+import { createTapeRecordingsBucket } from "./tape-recordings-bucket";
 
 const domain = "thetillhoff.de";
 const k8sClusterName = "hydra";
@@ -233,3 +234,5 @@ const hcloudTalosCluster = new HcloudTalosCluster(
 export const talosconfig =
   nodegroups.nodegroups[primaryControlplaneNodegroupName].talosconfig;
 export const kubeconfig = hcloudTalosCluster.kubeconfig;
+
+export const tapeRecordings = createTapeRecordingsBucket();

@@ -13,3 +13,9 @@ config:
   #   value: 'TODO: var.hcloud_token'
   # cloudflare:apiToken:
   #   value: 'TODO: var.cloudflare_api_token'
+packages:
+  b2:
+    source: terraform-provider
+    version: 1.5.1
+    parameters:
+      - Backblaze/b2
