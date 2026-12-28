@@ -34,6 +34,9 @@ defaultSettings:
   # it (all volumes are V1). Keeping it on starved the nodes and OOMKilled the apiserver.
   v2DataEngine: false
   defaultReplicaCount: 2 # needs to be 1 if data-locality is strict-local
+  # The volumes are thin: the data on them is far below their size (for example the raw captures of the recordings). 100% would let the sizes add up to
+  # the disk and refuse a new volume while 2/3 of the disk is free. Longhorn still refuses a disk with under storageMinimalAvailablePercentage free.
+  storageOverProvisioningPercentage: 200
   replicaAutoBalance: least-effort # best-effort rebuilds replicas often on an unstable cluster
   nodeDrainPolicy: block-for-eviction
   # Upgrade volume engines to the new engine image after each Longhorn upgrade, one per node.
