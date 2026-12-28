@@ -151,7 +151,7 @@ serverFiles:
               description: "Run `kubectl describe pvc -n {{ $labels.namespace }} {{ $labels.persistentvolumeclaim }}`: the events name the reason (Longhorn, no space, missing StorageClass)."
           # The Prometheus PVC is excluded: `server.retentionSize` keeps it at about 90% by design.
           - alert: PersistentVolumeFull
-            expr: max by (namespace, persistentvolumeclaim) (kubelet_volume_stats_used_bytes{persistentvolumeclaim!="prometheus-server"} / kubelet_volume_stats_capacity_bytes) * 100 > 85
+            expr: max by (namespace, persistentvolumeclaim) (kubelet_volume_stats_used_bytes{persistentvolumeclaim!="prometheus-server"} / kubelet_volume_stats_capacity_bytes) * 100 > 80
             for: 15m
             labels:
               severity: warning

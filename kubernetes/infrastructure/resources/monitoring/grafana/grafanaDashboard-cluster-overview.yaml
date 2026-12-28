@@ -22,6 +22,19 @@ spec:
       },
       "panels": [
         {
+          "id": 100,
+          "type": "row",
+          "title": "Nodes",
+          "collapsed": false,
+          "gridPos": {
+            "x": 0,
+            "y": 0,
+            "w": 24,
+            "h": 1
+          },
+          "panels": []
+        },
+        {
           "id": 1,
           "type": "timeseries",
           "title": "CPU usage",
@@ -32,7 +45,7 @@ spec:
           },
           "gridPos": {
             "x": 0,
-            "y": 0,
+            "y": 1,
             "w": 12,
             "h": 8
           },
@@ -87,7 +100,7 @@ spec:
           },
           "gridPos": {
             "x": 12,
-            "y": 0,
+            "y": 1,
             "w": 12,
             "h": 8
           },
@@ -142,7 +155,7 @@ spec:
           },
           "gridPos": {
             "x": 0,
-            "y": 8,
+            "y": 9,
             "w": 12,
             "h": 8
           },
@@ -196,7 +209,7 @@ spec:
           },
           "gridPos": {
             "x": 12,
-            "y": 8,
+            "y": 9,
             "w": 12,
             "h": 8
           },
@@ -251,7 +264,7 @@ spec:
           },
           "gridPos": {
             "x": 0,
-            "y": 16,
+            "y": 17,
             "w": 12,
             "h": 8
           },
@@ -306,7 +319,7 @@ spec:
           },
           "gridPos": {
             "x": 12,
-            "y": 16,
+            "y": 17,
             "w": 12,
             "h": 8
           },
@@ -361,7 +374,7 @@ spec:
           },
           "gridPos": {
             "x": 0,
-            "y": 24,
+            "y": 25,
             "w": 12,
             "h": 8
           },
@@ -416,7 +429,7 @@ spec:
           },
           "gridPos": {
             "x": 12,
-            "y": 24,
+            "y": 25,
             "w": 12,
             "h": 8
           },
@@ -429,6 +442,158 @@ spec:
               },
               "expr": "100 * avg by (node)(sum by (node, job)(kube_pod_container_resource_requests{resource=\"memory\"})) / avg by (node)(sum by (node, job)(kube_node_status_allocatable{resource=\"memory\"}))",
               "legendFormat": "{{node}}"
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "percent",
+              "min": 0,
+              "max": 100,
+              "custom": {
+                "lineWidth": 2,
+                "fillOpacity": 0,
+                "showPoints": "never"
+              }
+            },
+            "overrides": []
+          },
+          "options": {
+            "legend": {
+              "displayMode": "table",
+              "placement": "bottom",
+              "calcs": [
+                "mean",
+                "max",
+                "lastNotNull"
+              ]
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          }
+        },
+        {
+          "id": 101,
+          "type": "row",
+          "title": "Storage",
+          "collapsed": false,
+          "gridPos": {
+            "x": 0,
+            "y": 33,
+            "w": 24,
+            "h": 1
+          },
+          "panels": []
+        },
+        {
+          "id": 20,
+          "type": "timeseries",
+          "title": "Volume used (PVC)",
+          "description": "Used share of each PersistentVolumeClaim. The alert PersistentVolumeFull fires above 80 % for 15 minutes. The prometheus-server volume sits near 90 % by design and has no alert.",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "gridPos": {
+            "x": 0,
+            "y": 34,
+            "w": 24,
+            "h": 9
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "datasource": {
+                "type": "prometheus",
+                "uid": "prometheus"
+              },
+              "expr": "100 * max by (namespace, persistentvolumeclaim)(kubelet_volume_stats_used_bytes / kubelet_volume_stats_capacity_bytes)",
+              "legendFormat": "{{namespace}}/{{persistentvolumeclaim}}"
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "percent",
+              "min": 0,
+              "max": 100,
+              "custom": {
+                "lineWidth": 2,
+                "fillOpacity": 0,
+                "showPoints": "never",
+                "thresholdsStyle": {
+                  "mode": "line"
+                }
+              },
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "green",
+                    "value": null
+                  },
+                  {
+                    "color": "red",
+                    "value": 80
+                  }
+                ]
+              }
+            },
+            "overrides": []
+          },
+          "options": {
+            "legend": {
+              "displayMode": "table",
+              "placement": "bottom",
+              "calcs": [
+                "mean",
+                "max",
+                "lastNotNull"
+              ]
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          }
+        },
+        {
+          "id": 102,
+          "type": "row",
+          "title": "Pods",
+          "collapsed": false,
+          "gridPos": {
+            "x": 0,
+            "y": 43,
+            "w": 24,
+            "h": 1
+          },
+          "panels": []
+        },
+        {
+          "id": 21,
+          "type": "timeseries",
+          "title": "Pod memory vs limit (top 10)",
+          "description": "Working set of a pod as share of its memory limit. At 100 % the kernel kills the container (OOM). Pods without a limit do not show.",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "gridPos": {
+            "x": 0,
+            "y": 44,
+            "w": 24,
+            "h": 9
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "datasource": {
+                "type": "prometheus",
+                "uid": "prometheus"
+              },
+              "expr": "topk(10, 100 * max by (namespace, pod)(container_memory_working_set_bytes{container!=\"\",pod!=\"\"}) / max by (namespace, pod)(kube_pod_container_resource_limits{resource=\"memory\"}))",
+              "legendFormat": "{{namespace}}/{{pod}}"
             }
           ],
           "fieldConfig": {
