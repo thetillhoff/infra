@@ -5,9 +5,8 @@ metadata:
   namespace: tape
 spec:
   hard:
-    # Only requests are capped. Memory and CPU limits are per container (the LimitRange gives a default), because every handle that goes online adds a pod and a total of limits blocked it.
+    # Only requests of CPU and memory are capped. Memory and CPU limits are per container (the LimitRange gives a default), because every handle that goes online adds a pod and a total of limits blocked it.
     # One encode Job at a time takes a whole core (limit 1, request 500m) and 1Gi.
+    # No storage cap: a claim that the quota refused dropped a recording that the disks could hold. The limit is the Longhorn scheduling (over-provision 200%, see values.yaml).
     requests.cpu: "4"
     requests.memory: 6Gi
-    # Postgres (5Gi), the recordings volume (50Gi) and 12 raw volumes (12Gi each, one replica). Longhorn over-provisions the disks to 200%: see values.yaml.
-    requests.storage: 200Gi
