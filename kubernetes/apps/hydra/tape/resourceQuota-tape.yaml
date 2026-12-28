@@ -6,7 +6,7 @@ metadata:
 spec:
   hard:
     # Only requests of CPU and memory are capped. Memory and CPU limits are per container (the LimitRange gives a default), because every handle that goes online adds a pod and a total of limits blocked it.
-    # Up to 3 encode Jobs run at once, each with a whole core (request and limit 1) and 512Mi to 1Gi: 3 cores and 1.5Gi of the requests, next to about 1.2 cores and 2.5Gi for the rest.
+    # Up to 3 encode Jobs run at once, each requesting a whole core (limit 2, not counted) and 512Mi: 3 cores and 1.5Gi of the requests, next to about 1.2 cores and 2.5Gi for the rest.
     # No storage cap: a claim that the quota refused dropped a recording that the disks could hold. The limit is the Longhorn scheduling (over-provision 200%, see values.yaml).
     requests.cpu: "6"
     requests.memory: 6Gi
