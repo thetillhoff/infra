@@ -5,6 +5,11 @@
 namespaceScope: true
 watchNamespaces: monitoring
 
+# The namespace enforces the Pod Security level restricted, which needs a seccomp profile.
+podSecurityContext:
+  seccompProfile:
+    type: RuntimeDefault
+
 # The Service port is named `metrics`: the port-name scrape job of Prometheus finds it.
 resources:
   requests:
