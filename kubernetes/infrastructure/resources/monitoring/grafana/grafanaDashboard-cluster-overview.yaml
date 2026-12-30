@@ -77,6 +77,8 @@ spec:
             "legend": {
               "displayMode": "table",
               "placement": "bottom",
+              "sortBy": "Max",
+              "sortDesc": true,
               "calcs": [
                 "mean",
                 "max",
@@ -132,6 +134,8 @@ spec:
             "legend": {
               "displayMode": "table",
               "placement": "bottom",
+              "sortBy": "Max",
+              "sortDesc": true,
               "calcs": [
                 "mean",
                 "max",
@@ -186,6 +190,8 @@ spec:
             "legend": {
               "displayMode": "table",
               "placement": "bottom",
+              "sortBy": "Max",
+              "sortDesc": true,
               "calcs": [
                 "mean",
                 "max",
@@ -241,6 +247,8 @@ spec:
             "legend": {
               "displayMode": "table",
               "placement": "bottom",
+              "sortBy": "Max",
+              "sortDesc": true,
               "calcs": [
                 "mean",
                 "max",
@@ -296,6 +304,8 @@ spec:
             "legend": {
               "displayMode": "table",
               "placement": "bottom",
+              "sortBy": "Max",
+              "sortDesc": true,
               "calcs": [
                 "mean",
                 "max",
@@ -351,6 +361,8 @@ spec:
             "legend": {
               "displayMode": "table",
               "placement": "bottom",
+              "sortBy": "Max",
+              "sortDesc": true,
               "calcs": [
                 "mean",
                 "max",
@@ -406,6 +418,8 @@ spec:
             "legend": {
               "displayMode": "table",
               "placement": "bottom",
+              "sortBy": "Max",
+              "sortDesc": true,
               "calcs": [
                 "mean",
                 "max",
@@ -461,6 +475,8 @@ spec:
             "legend": {
               "displayMode": "table",
               "placement": "bottom",
+              "sortBy": "Max",
+              "sortDesc": true,
               "calcs": [
                 "mean",
                 "max",
@@ -515,6 +531,8 @@ spec:
             "legend": {
               "displayMode": "table",
               "placement": "bottom",
+              "sortBy": "Max",
+              "sortDesc": true,
               "calcs": [
                 "mean",
                 "max",
@@ -569,6 +587,8 @@ spec:
             "legend": {
               "displayMode": "table",
               "placement": "bottom",
+              "sortBy": "Max",
+              "sortDesc": true,
               "calcs": [
                 "mean",
                 "max",
@@ -636,6 +656,8 @@ spec:
             "legend": {
               "displayMode": "table",
               "placement": "bottom",
+              "sortBy": "Max",
+              "sortDesc": true,
               "calcs": [
                 "mean",
                 "max",
@@ -751,6 +773,8 @@ spec:
             "legend": {
               "displayMode": "table",
               "placement": "bottom",
+              "sortBy": "Max",
+              "sortDesc": true,
               "calcs": [
                 "mean",
                 "max",
@@ -821,6 +845,8 @@ spec:
             "legend": {
               "displayMode": "table",
               "placement": "bottom",
+              "sortBy": "Max",
+              "sortDesc": true,
               "calcs": [
                 "mean",
                 "max",
@@ -875,6 +901,8 @@ spec:
             "legend": {
               "displayMode": "table",
               "placement": "bottom",
+              "sortBy": "Max",
+              "sortDesc": true,
               "calcs": [
                 "mean",
                 "max",
@@ -938,6 +966,8 @@ spec:
             "legend": {
               "displayMode": "table",
               "placement": "bottom",
+              "sortBy": "Max",
+              "sortDesc": true,
               "calcs": [
                 "mean",
                 "max",
@@ -1022,6 +1052,8 @@ spec:
             "legend": {
               "displayMode": "table",
               "placement": "bottom",
+              "sortBy": "Max",
+              "sortDesc": true,
               "calcs": [
                 "mean",
                 "max",
@@ -1089,6 +1121,8 @@ spec:
             "legend": {
               "displayMode": "table",
               "placement": "bottom",
+              "sortBy": "Max",
+              "sortDesc": true,
               "calcs": [
                 "mean",
                 "max",
@@ -1159,6 +1193,8 @@ spec:
             "legend": {
               "displayMode": "table",
               "placement": "bottom",
+              "sortBy": "Max",
+              "sortDesc": true,
               "calcs": [
                 "mean",
                 "max",
@@ -1213,6 +1249,8 @@ spec:
             "legend": {
               "displayMode": "table",
               "placement": "bottom",
+              "sortBy": "Max",
+              "sortDesc": true,
               "calcs": [
                 "mean",
                 "max",
@@ -1281,6 +1319,8 @@ spec:
             "legend": {
               "displayMode": "table",
               "placement": "bottom",
+              "sortBy": "Max",
+              "sortDesc": true,
               "calcs": [
                 "mean",
                 "max",
