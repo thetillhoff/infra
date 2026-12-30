@@ -8,6 +8,8 @@ import { join } from "path";
 // commit it and add it to kubernetes/apps/hydra/tape/kustomization.yaml (Flux creates the
 // namespace, so Pulumi never writes into the cluster).
 const secretFile = "kubernetes/apps/hydra/tape/b2.secret.yaml";
+// The key of the handle pods: it can only write new files under raw/. A pod handles streams of a third-party site, so it gets no read or delete right.
+const rawSecretFile = "kubernetes/apps/hydra/tape/b2-raw.secret.yaml";
 
 export function createMediaBucket() {
   const bucket = new b2.Bucket("media", {
@@ -17,6 +19,12 @@ export function createMediaBucket() {
       // Clips for a review: a file is hidden after 30 days and deleted a day later. Nothing else in the bucket expires.
       {
         fileNamePrefix: "cut-review/",
+        daysFromUploadingToHiding: 30,
+        daysFromHidingToDeleting: 1,
+      },
+      // Raw parts of a recording: the encode Job and the purge delete them. This only catches what they miss. A failed encode keeps its parts for a retry, so the time is long.
+      {
+        fileNamePrefix: "raw/",
         daysFromUploadingToHiding: 30,
         daysFromHidingToDeleting: 1,
       },
@@ -35,39 +43,61 @@ export function createMediaBucket() {
     bucketIds: [bucket.bucketId],
   });
 
+  const rawKey = new b2.ApplicationKey("raw", {
+    keyName: "raw",
+    capabilities: ["writeFiles"],
+    bucketIds: [bucket.bucketId],
+    namePrefix: "raw/",
+  });
+
   const account = b2.getAccountInfoOutput();
 
-  const manifest = pulumi
-    .all([
-      account.s3ApiUrl,
-      bucket.bucketName,
-      key.applicationKeyId,
-      key.applicationKey,
-    ])
-    .apply(([endpoint, bucketName, keyId, secret]) =>
-      JSON.stringify({
-        apiVersion: "v1",
-        kind: "Secret",
-        metadata: { name: "tape-b2" },
-        type: "Opaque",
-        stringData: {
-          AWS_ENDPOINT_URL: endpoint,
-          AWS_REGION: new URL(endpoint).hostname.split(".")[1],
-          AWS_ACCESS_KEY_ID: keyId,
-          AWS_SECRET_ACCESS_KEY: secret,
-          BUCKET: bucketName,
-        },
-      }),
-    );
+  const writeSecretFile = (
+    id: string,
+    name: string,
+    file: string,
+    k: b2.ApplicationKey,
+  ) => {
+    const manifest = pulumi
+      .all([
+        account.s3ApiUrl,
+        bucket.bucketName,
+        k.applicationKeyId,
+        k.applicationKey,
+      ])
+      .apply(([endpoint, bucketName, keyId, secret]) =>
+        JSON.stringify({
+          apiVersion: "v1",
+          kind: "Secret",
+          metadata: { name },
+          type: "Opaque",
+          stringData: {
+            AWS_ENDPOINT_URL: endpoint,
+            AWS_REGION: new URL(endpoint).hostname.split(".")[1],
+            AWS_ACCESS_KEY_ID: keyId,
+            AWS_SECRET_ACCESS_KEY: secret,
+            BUCKET: bucketName,
+          },
+        }),
+      );
 
-  // Runs again only when the key changes. The plain text goes through stdin, never to disk.
-  // No delete command: a replaced key would delete the file of its new self.
-  new command.local.Command("tape-b2-secret-file", {
-    dir: join(__dirname, ".."),
-    stdin: pulumi.secret(manifest),
-    create: `set -e; sops --encrypt --input-type yaml --output-type yaml --filename-override ${secretFile} /dev/stdin > ${secretFile}.tmp; mv ${secretFile}.tmp ${secretFile}`,
-    triggers: [key.applicationKeyId],
-  });
+    // Runs again only when the key changes. The plain text goes through stdin, never to disk.
+    // No delete command: a replaced key would delete the file of its new self.
+    new command.local.Command(id, {
+      dir: join(__dirname, ".."),
+      stdin: pulumi.secret(manifest),
+      create: `set -e; sops --encrypt --input-type yaml --output-type yaml --filename-override ${file} /dev/stdin > ${file}.tmp; mv ${file}.tmp ${file}`,
+      triggers: [k.applicationKeyId],
+    });
+  };
+
+  writeSecretFile("tape-b2-secret-file", "tape-b2", secretFile, key);
+  writeSecretFile(
+    "tape-b2-raw-secret-file",
+    "tape-b2-raw",
+    rawSecretFile,
+    rawKey,
+  );
 
   return { bucketName: bucket.bucketName, endpoint: account.s3ApiUrl };
 }
