@@ -8,7 +8,7 @@ import { join } from "path";
 // commit it and add it to kubernetes/apps/hydra/tape/kustomization.yaml (Flux creates the
 // namespace, so Pulumi never writes into the cluster).
 const secretFile = "kubernetes/apps/hydra/tape/b2.secret.yaml";
-// The key of the handle pods: it can only write new files under raw/. A pod handles streams of a third-party site, so it gets no read or delete right.
+// The key of the handle pods: it writes files under raw/ and cannot read, list or delete them. An upload under an existing name makes a new version, so the lifecycle rule keeps hidden versions for 7 days.
 const rawSecretFile = "kubernetes/apps/hydra/tape/b2-raw.secret.yaml";
 
 export function createMediaBucket() {
@@ -26,7 +26,7 @@ export function createMediaBucket() {
       {
         fileNamePrefix: "raw/",
         daysFromUploadingToHiding: 30,
-        daysFromHidingToDeleting: 1,
+        daysFromHidingToDeleting: 7,
       },
     ],
   });
