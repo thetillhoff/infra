@@ -80,9 +80,10 @@ operator:
     enabled: true
     metricsService: true
 
-  # Removing the built-in pod restart selector to make cilium restart all unmanaged pods, not just kube-dns
+  # An empty selector (default: kube-dns) makes the operator restart every pod that Cilium does not
+  # manage, so pods that started before Cilium get a network. No quotes: they would become the selector.
   extraArgs:
-  - '--pod-restart-selector=""'
+  - '--pod-restart-selector='
 # Enable hubble
 hubble:
   enabled: true
