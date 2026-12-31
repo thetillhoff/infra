@@ -83,10 +83,11 @@ export function createMediaBucket() {
 
     // Runs again only when the key changes. The plain text goes through stdin, never to disk.
     // No delete command: a replaced key would delete the file of its new self.
+    // An update re-runs create. sops draws new nonces on each write, so the script keeps the file when the decrypted content is equal (needs jq and the age key).
     new command.local.Command(id, {
       dir: join(__dirname, ".."),
       stdin: pulumi.secret(manifest),
-      create: `set -e; sops --encrypt --input-type yaml --output-type yaml --filename-override ${file} /dev/stdin > ${file}.tmp; mv ${file}.tmp ${file}`,
+      create: `set -e; plain=$(cat); old=$(sops -d --output-type json ${file} 2>/dev/null | jq -S . || true); new=$(printf '%s' "$plain" | jq -S .); [ "$old" = "$new" ] && exit 0; printf '%s' "$plain" | sops --encrypt --input-type yaml --output-type yaml --filename-override ${file} /dev/stdin > ${file}.tmp; mv ${file}.tmp ${file}`,
       triggers: [k.applicationKeyId],
     });
   };
