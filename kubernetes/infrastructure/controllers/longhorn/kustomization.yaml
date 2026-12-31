@@ -4,6 +4,9 @@ namespace: longhorn
 resources:
 - namespace.yaml
 - helmRepository.yaml
+- customResourceDefinition-volumesnapshotclasses.snapshot.storage.k8s.io.yaml
+- customResourceDefinition-volumesnapshotcontents.snapshot.storage.k8s.io.yaml
+- customResourceDefinition-volumesnapshots.snapshot.storage.k8s.io.yaml
 - helmRelease.yaml
 - backup-secret.yaml
 - recurringJob-daily.yaml

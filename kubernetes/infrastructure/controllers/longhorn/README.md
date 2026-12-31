@@ -1,5 +1,9 @@
 # Longhorn
 
+## Snapshot CRDs
+
+Longhorn does not install the `snapshot.storage.k8s.io` CRDs, but its `csi-snapshotter` sidecar needs them: without them it logs a failed watch every few seconds. The three `customResourceDefinition-*` files come from `kubernetes-csi/external-snapshotter`. Keep their tag equal to the `csi-snapshotter` image tag of the Longhorn chart. No snapshot controller runs: nothing uses `VolumeSnapshot` objects.
+
 ## Backups
 
 Both jobs write to the backup target `s3://hydra-k8s-backup@backblaze/` and keep 7 copies.
