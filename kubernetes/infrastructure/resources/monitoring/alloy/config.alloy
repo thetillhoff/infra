@@ -94,6 +94,12 @@ loki.source.kubernetes "pod_logs" {
 // loki.process receives log entries from other Loki components, applies one or more processing stages,
 // and forwards the results to the list of receivers in the component's arguments.
 loki.process "pod_logs" {
+  // Loki rejects lines older than 7d for good; a quiet container re-sends its last line on re-attach.
+  stage.drop {
+    older_than          = "160h"
+    drop_counter_reason = "too_old"
+  }
+
   forward_to = [loki.write.default.receiver]
 }
 
