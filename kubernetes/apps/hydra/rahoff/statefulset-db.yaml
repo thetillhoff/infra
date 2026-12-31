@@ -40,11 +40,11 @@ spec:
           initialDelaySeconds: 30
           failureThreshold: 6
           exec:
-            command: ["pg_isready"]
+            command: ["sh", "-c", 'pg_isready -U "$POSTGRES_USER" -d "$POSTGRES_DB"']
         readinessProbe:
           periodSeconds: 5
           exec:
-            command: ["pg_isready"]
+            command: ["sh", "-c", 'pg_isready -U "$POSTGRES_USER" -d "$POSTGRES_DB"']
         env:
         - name: POSTGRES_USER
           valueFrom:
