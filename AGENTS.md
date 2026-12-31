@@ -137,7 +137,7 @@ The ValidatingAdmissionPolicy in `kubernetes/infrastructure/resources/admission-
 
 ### Private endpoints (tailnet-only)
 
-Admin UIs (grafana, longhorn, hubble) and the app UIs that must not be public (trading, manga, analytics, vaultwarden at `pw.internal`) are at `<name>.internal.thetillhoff.de`. Only the Tailscale tailnet reaches them. Setup, Caddy proxies and the Tailscale console steps: `kubernetes/infrastructure/resources/private-endpoints/README.md`.
+Admin UIs (grafana, longhorn, hubble) and the app UIs that must not be public (manga, analytics, vaultwarden at `pw.internal`) are at `<name>.internal.thetillhoff.de`. Only the Tailscale tailnet reaches them. Setup, Caddy proxies and the Tailscale console steps: `kubernetes/infrastructure/resources/private-endpoints/README.md`.
 
 The public `analytics.thetillhoff.de` route (`apps/hydra/umami/httpRoute-https.yaml`) serves only `/script.js` and `/api/send`, which the tracker script of the websites needs.
 
