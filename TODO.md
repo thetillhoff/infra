@@ -46,11 +46,11 @@
 - Stash: a video that `video shrink` converts to another container (`.wmv` to `.mp4`) leaves a stale record, because the converter tells Stash nothing and the new file has a new fingerprint. Decide how the old scene gets cleaned: Scan, then merge the old scene into the new file in the duplicates page, or a "Remove scene" action for a group with no file on the disk (unbuilt).
 - Stash `duplicate-merger`: suggest studios by name in the prefill of the keep window (performers and tags are done). Stash Auto Tag covers exact names across the library.
 
-## Trading data volume
+## Dead Longhorn engine process
 
-The detached `trading/trading-data` Longhorn volume (30Gi, 1.76 GB) of the removed trading app.
+The instance manager `instance-manager-2236af2b9c7e76f797323d28ae74f4cf` on node-1 keeps a dead engine process `pvc-adb0fe0f-a314-4163-872d-a0293a0a9131-e-0` of the deleted trading volume.
 
-- **Ready to build.** After the push, Flux prunes the PVC `trading/trading-data` (the PV is `Retain`).
-- Then delete the PV `pvc-adb0fe0f-a314-4163-872d-a0293a0a9131` and the Longhorn volume of the same name. Check first that the PV is `Released`.
-- The last of 9 Longhorn backups is `system-backup-7fd40445de98446c` (2026-11-25). It is the only copy of the data afterwards.
-- The postgres PVC `postgres-data-postgres-0` (10Gi, market prices) stays.
+- **Not ready:** no safe way to clear it is known.
+- It logs `state error: signal: killed` every 7 seconds. The volume, the Engine and the Replica objects are gone.
+- A restart of that manager clears it, but it interrupts 5 volumes on node-1. Do not use it.
+- A node-1 reboot or the next Longhorn upgrade probably clears it too. Check the log line then.
