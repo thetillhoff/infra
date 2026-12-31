@@ -45,3 +45,15 @@
 - Stash `external-sprites`: after the test runs, let `make sprites` also upload, and remove `sprites-upload`.
 - Stash: a video that `video shrink` converts to another container (`.wmv` to `.mp4`) leaves a stale record, because the converter tells Stash nothing and the new file has a new fingerprint. Decide how the old scene gets cleaned: Scan, then merge the old scene into the new file in the duplicates page, or a "Remove scene" action for a group with no file on the disk (unbuilt).
 - Stash `duplicate-merger`: suggest studios by name in the prefill of the keep window (performers and tags are done). Stash Auto Tag covers exact names across the library.
+
+## Trading data volume
+
+The detached `trading/trading-data` Longhorn volume (30Gi, 2 replicas, 1.76 GB) that the disabled trading app left behind.
+
+- **Not ready:** waiting for the decision whether trading returns on hydra.
+- The workloads are `replicas: 0` and the CronJobs are suspended since the commit "trading: disable the deployment on hydra". The last backup is `system-backup-7fd40445de98446c` (2026-11-25), because detached volumes get no recurring backup.
+- The instance manager on node-1 keeps a dead engine process for it (`state error: signal: killed`, one log line every 7 seconds). A restart of that manager interrupts 5 volumes; do not use it.
+- **Open:** keep or delete the volume?
+  - **A:** Keep. Nothing to do; it costs scheduling headroom on 2 nodes and the log line stays.
+  - **B:** Delete the PVC, the PV and the Longhorn volume (separate steps, `Retain`). Frees the reservation and probably clears the dead engine process; the data then exists only in the 9 Longhorn backups.
+  - Recommendation: **A** until trading is gone for good, then **B**.
