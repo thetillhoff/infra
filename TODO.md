@@ -48,12 +48,9 @@
 
 ## Trading data volume
 
-The detached `trading/trading-data` Longhorn volume (30Gi, 2 replicas, 1.76 GB) that the disabled trading app left behind.
+The detached `trading/trading-data` Longhorn volume (30Gi, 1.76 GB) of the removed trading app.
 
-- **Not ready:** waiting for the decision whether trading returns on hydra.
-- The workloads are `replicas: 0` and the CronJobs are suspended since the commit "trading: disable the deployment on hydra". The last backup is `system-backup-7fd40445de98446c` (2026-11-25), because detached volumes get no recurring backup.
-- The instance manager on node-1 keeps a dead engine process for it (`state error: signal: killed`, one log line every 7 seconds). A restart of that manager interrupts 5 volumes; do not use it.
-- **Open:** keep or delete the volume?
-  - **A:** Keep. Nothing to do; it costs scheduling headroom on 2 nodes and the log line stays.
-  - **B:** Delete the PVC, the PV and the Longhorn volume (separate steps, `Retain`). Frees the reservation and probably clears the dead engine process; the data then exists only in the 9 Longhorn backups.
-  - Recommendation: **A** until trading is gone for good, then **B**.
+- **Ready to build.** After the push, Flux prunes the PVC `trading/trading-data` (the PV is `Retain`).
+- Then delete the PV `pvc-adb0fe0f-a314-4163-872d-a0293a0a9131` and the Longhorn volume of the same name. Check first that the PV is `Released`.
+- The last of 9 Longhorn backups is `system-backup-7fd40445de98446c` (2026-11-25). It is the only copy of the data afterwards.
+- The postgres PVC `postgres-data-postgres-0` (10Gi, market prices) stays.
