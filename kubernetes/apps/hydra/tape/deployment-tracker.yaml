@@ -59,7 +59,7 @@ spec:
               value: ghcr.io/thetillhoff/tape-stream:83 # {"$imagepolicy": "tape:tape-stream"}
             # The image of the Jobs that encode a recording.
             - name: ENCODE_IMAGE
-              value: ghcr.io/thetillhoff/tape-encode:83 # {"$imagepolicy": "tape:tape-encode"}
+              value: ghcr.io/thetillhoff/tape-encode:84 # {"$imagepolicy": "tape:tape-encode"}
           ports:
             - containerPort: 8080
           # The manager answers 503 when a watcher finished no cycle for 10 minutes.
