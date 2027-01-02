@@ -27,7 +27,7 @@ spec:
         - name: ghcr-creds
       containers:
         - name: tracker
-          image: ghcr.io/thetillhoff/tape-tracker:83 # {"$imagepolicy": "tape:tape-tracker"}
+          image: ghcr.io/thetillhoff/tape-tracker:85 # {"$imagepolicy": "tape:tape-tracker"}
           securityContext:
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true
@@ -56,10 +56,10 @@ spec:
                   key: key
             # The image of the pods that the manager creates for the handles.
             - name: POD_IMAGE
-              value: ghcr.io/thetillhoff/tape-stream:83 # {"$imagepolicy": "tape:tape-stream"}
+              value: ghcr.io/thetillhoff/tape-stream:85 # {"$imagepolicy": "tape:tape-stream"}
             # The image of the Jobs that encode a recording.
             - name: ENCODE_IMAGE
-              value: ghcr.io/thetillhoff/tape-encode:83 # {"$imagepolicy": "tape:tape-encode"}
+              value: ghcr.io/thetillhoff/tape-encode:85 # {"$imagepolicy": "tape:tape-encode"}
           ports:
             - containerPort: 8080
           # The manager answers 503 when a watcher finished no cycle for 10 minutes.
